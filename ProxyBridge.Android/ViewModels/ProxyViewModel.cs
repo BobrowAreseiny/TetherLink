@@ -13,13 +13,14 @@ namespace ProxyBridge.Android.ViewModels;
 /// </summary>
 public partial class ProxyViewModel : ObservableObject
 {
-    private static readonly Color RunningColor = Color.FromArgb("#5FB3D4");
-    private static readonly Color WarnColor = Color.FromArgb("#C9A65F");
-    private static readonly Color IdleColor = Color.FromArgb("#7E8B96");
-    private static readonly Color IdleStroke = Color.FromArgb("#232B33");
-
     [ObservableProperty]
     private bool _isRunning;
+
+    [ObservableProperty]
+    private bool _isWarning;
+
+    [ObservableProperty]
+    private bool _isBusy;
 
     [ObservableProperty]
     private string _statusText = "Выключено";
@@ -58,16 +59,6 @@ public partial class ProxyViewModel : ObservableObject
     [ObservableProperty]
     private string _powerSubText = "нажмите, чтобы включить";
 
-    [ObservableProperty]
-    private Color _powerTextColor = IdleColor;
-
-    [ObservableProperty]
-    private double _powerGlowOpacity;
-
-    [ObservableProperty]
-    private Brush _powerStroke = new SolidColorBrush(IdleStroke);
-
-    private bool _busy;
     private IDispatcherTimer? _uiTimer;
 
     // Последний результат действия: таймер обновления не должен затирать ошибку
@@ -96,6 +87,16 @@ public partial class ProxyViewModel : ObservableObject
     partial void OnIsRunningChanged(bool value)
     {
         OnPropertyChanged(nameof(ClientAddress));
+    }
+
+    partial void OnIsBusyChanged(bool value)
+    {
+        // Кольцо должно сразу показать «Проверяю», не дожидаясь тика таймера.
+        if (value && !IsRunning)
+        {
+            PowerText = "Проверяю";
+            PowerSubText = "жду телефон…";
+        }
     }
 
     private int Port => int.TryParse(PortText, out var p) && p is > 0 and < 65536 ? p : 9000;
@@ -136,9 +137,9 @@ public partial class ProxyViewModel : ObservableObject
     [RelayCommand]
     private async Task ToggleAsync()
     {
-        if (_busy) return;
+        if (IsBusy) return;
 
-        _busy = true;
+        IsBusy = true;
         try
         {
             if (ProxyForegroundService.IsRunning)
@@ -148,7 +149,7 @@ public partial class ProxyViewModel : ObservableObject
         }
         finally
         {
-            _busy = false;
+            IsBusy = false;
             Refresh();
         }
     }
@@ -306,16 +307,20 @@ public partial class ProxyViewModel : ObservableObject
 
             StatusText = IsRunning ? "Включено" : "Выключено";
 
+            var recentFailure = !IsRunning && _lastFailed && _lastMessage is not null &&
+                                DateTime.UtcNow - _lastAt < TimeSpan.FromSeconds(25);
+
+            IsWarning = recentFailure;
+
             if (IsRunning)
             {
                 DetailText = $"Ноутбук подключается к {ProxyForegroundService.AdvertisedHost}:{port}";
                 Remember(true, DetailText);
             }
-            else if (_lastFailed && _lastMessage is not null &&
-                     DateTime.UtcNow - _lastAt < TimeSpan.FromSeconds(25))
+            else if (recentFailure)
             {
                 // Причина отказа живёт дольше одного тика таймера.
-                DetailText = _lastMessage;
+                DetailText = _lastMessage!;
             }
             else
             {
@@ -352,11 +357,8 @@ public partial class ProxyViewModel : ObservableObject
 
             LogText = ProxyForegroundService.LogText;
 
-            PowerText = IsRunning ? "Включено" : "Выключено";
-            PowerSubText = IsRunning ? $"порт {port}" : "нажмите, чтобы включить";
-            PowerTextColor = IsRunning ? RunningColor : IdleColor;
-            PowerStroke = new SolidColorBrush(IsRunning ? RunningColor : IdleStroke);
-            PowerGlowOpacity = IsRunning ? 0.7 : 0;
+            PowerText = IsRunning ? "Включено" : IsBusy ? "Проверяю" : "Выключено";
+            PowerSubText = IsRunning ? $"порт {port}" : IsBusy ? "жду телефон…" : "нажмите, чтобы включить";
 
             OnPropertyChanged(nameof(ClientAddress));
         }

@@ -74,6 +74,10 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<Compile Include="..\Shared\PbPowerRing.cs" Link="Controls\PbPowerRing.cs" />
+	</ItemGroup>
+
+	<ItemGroup>
 	  <ProjectReference Include="..\ProxyBridge.Core\ProxyBridge.Core.csproj" />
 	</ItemGroup>
 

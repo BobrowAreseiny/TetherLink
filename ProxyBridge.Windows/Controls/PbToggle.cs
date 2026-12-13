@@ -71,12 +71,50 @@ public sealed class PbToggle : ContentView
     {
         var on = IsToggled;
 
-        _track.BackgroundColor = on ? TrackOn : TrackOff;
-        _knob.BackgroundColor = on ? KnobOn : KnobOff;
-        _knob.HorizontalOptions = on ? LayoutOptions.End : LayoutOptions.Start;
-        _knob.Margin = on ? new Thickness(0, 0, 4, 0) : new Thickness(4, 0, 0, 0);
+        if (IsLoaded)
+        {
+            _ = AnimateKnobAsync(on ? 22 : 0);
+            AnimateColors(on);
+        }
+        else
+        {
+            _knob.TranslationX = on ? 22 : 0;
+            _track.BackgroundColor = on ? TrackOn : TrackOff;
+            _knob.BackgroundColor = on ? KnobOn : KnobOff;
+        }
 
         // Доступность: состояние озвучивается скринридером
         SemanticProperties.SetHint(this, on ? "включено" : "выключено");
     }
+
+    private async Task AnimateKnobAsync(double targetX)
+    {
+        _knob.CancelAnimations();
+        await _knob.TranslateToAsync(targetX, 0, 170, Easing.CubicInOut);
+    }
+
+    private void AnimateColors(bool on)
+    {
+        var trackFrom = _track.BackgroundColor ?? TrackOff;
+        var trackTo = on ? TrackOn : TrackOff;
+        var knobFrom = _knob.BackgroundColor ?? KnobOff;
+        var knobTo = on ? KnobOn : KnobOff;
+
+        if (trackFrom == trackTo && knobFrom == knobTo) return;
+
+        this.AbortAnimation("toggle-color");
+        var animation = new Animation(v =>
+        {
+            _track.BackgroundColor = Lerp(trackFrom, trackTo, v);
+            _knob.BackgroundColor = Lerp(knobFrom, knobTo, v);
+        }, 0, 1, Easing.CubicInOut);
+
+        animation.Commit(this, "toggle-color", 16, 170);
+    }
+
+    private static Color Lerp(Color from, Color to, double t) => new(
+        (float)(from.Red + (to.Red - from.Red) * t),
+        (float)(from.Green + (to.Green - from.Green) * t),
+        (float)(from.Blue + (to.Blue - from.Blue) * t),
+        (float)(from.Alpha + (to.Alpha - from.Alpha) * t));
 }

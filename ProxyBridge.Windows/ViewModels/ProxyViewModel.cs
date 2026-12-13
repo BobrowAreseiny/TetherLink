@@ -12,16 +12,14 @@ namespace ProxyBridge.Windows.ViewModels;
 /// </summary>
 public partial class ProxyViewModel : ObservableObject
 {
-    private static readonly Color OkColor = Color.FromArgb("#5FB3D4");
-    private static readonly Color WarnColor = Color.FromArgb("#C9A65F");
-    private static readonly Color IdleColor = Color.FromArgb("#7E8B96");
-    private static readonly Color IdleStroke = Color.FromArgb("#232B33");
-
     [ObservableProperty]
     private bool _isRunning;
 
     [ObservableProperty]
     private bool _isBusy;
+
+    [ObservableProperty]
+    private bool _isWarning;
 
     [ObservableProperty]
     private string _detailText = "Нажмите кольцо, чтобы подключиться";
@@ -55,15 +53,6 @@ public partial class ProxyViewModel : ObservableObject
 
     [ObservableProperty]
     private string _powerSubText = "нажмите, чтобы подключиться";
-
-    [ObservableProperty]
-    private Color _powerTextColor = IdleColor;
-
-    [ObservableProperty]
-    private double _powerGlowOpacity;
-
-    [ObservableProperty]
-    private Brush _powerStroke = new SolidColorBrush(IdleStroke);
 
     // Последний результат действия: Refresh() не должен его затирать,
     // иначе причина отказа исчезает через мгновение после нажатия.
@@ -365,11 +354,9 @@ public partial class ProxyViewModel : ObservableObject
             }
 
             var linkLost = ProxySession.LinkLost;
+            IsWarning = linkLost;
             PowerText = linkLost ? "Нет связи" : "Подключено";
             PowerSubText = linkLost ? "восстанавливаю…" : "нажмите, чтобы отключить";
-            PowerStroke = new SolidColorBrush(linkLost ? WarnColor : OkColor);
-            PowerTextColor = linkLost ? WarnColor : OkColor;
-            PowerGlowOpacity = linkLost ? 0.18 : 0.7;
 
             // При потере связи самое полезное — сказать, что делать:
             // скорее всего, ноутбук ушёл в другую сеть (домашний Wi-Fi).
@@ -379,17 +366,17 @@ public partial class ProxyViewModel : ObservableObject
         }
         else
         {
+            var recentFailure = _lastActionFailed && _lastActionMessage is not null &&
+                                DateTime.UtcNow - _lastActionAt < TimeSpan.FromSeconds(20);
+
+            IsWarning = recentFailure;
             PowerText = IsBusy ? "Проверяю" : "Отключено";
             PowerSubText = IsBusy ? "жду телефон…" : "нажмите, чтобы подключиться";
-            PowerStroke = new SolidColorBrush(IsBusy ? WarnColor : IdleStroke);
-            PowerTextColor = IsBusy ? WarnColor : IdleColor;
-            PowerGlowOpacity = IsBusy ? 0.25 : 0;
 
             // Недавняя неудача важнее общей подсказки: показываем её ещё 20 секунд.
-            if (_lastActionFailed && _lastActionMessage is not null &&
-                DateTime.UtcNow - _lastActionAt < TimeSpan.FromSeconds(20))
+            if (recentFailure)
             {
-                DetailText = _lastActionMessage;
+                DetailText = _lastActionMessage!;
             }
             else if (!IsBusy)
             {
@@ -397,10 +384,7 @@ public partial class ProxyViewModel : ObservableObject
 
                 // Если телефон есть в сети, но прокси на нём не отвечает —
                 // предупреждаем прямо, а не даём копить попытки.
-                DetailText = _lastActionFailed && _lastActionMessage is not null &&
-                             DateTime.UtcNow - _lastActionAt < TimeSpan.FromSeconds(20)
-                    ? _lastActionMessage
-                    : "Нажмите кольцо, чтобы подключиться";
+                DetailText = "Нажмите кольцо, чтобы подключиться";
             }
         }
 

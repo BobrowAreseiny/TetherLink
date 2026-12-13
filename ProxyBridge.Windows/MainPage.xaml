@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:ProxyBridge.Windows.ViewModels"
              xmlns:controls="clr-namespace:ProxyBridge.Windows.Controls"
+             xmlns:shared="clr-namespace:ProxyBridge.Controls"
              x:Class="ProxyBridge.Windows.MainPage"
              x:DataType="vm:ProxyViewModel"
              BackgroundColor="{StaticResource PbBg}">
@@ -10,7 +11,7 @@
     <Grid RowDefinitions="Auto,*">
 
         <!-- Шапка -->
-        <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14" Padding="26,18,26,6">
+        <Grid x:Name="HeaderBar" Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14" Padding="26,18,26,6">
             <Border WidthRequest="44" HeightRequest="44" Padding="8"
                     BackgroundColor="{StaticResource PbSurfaceAlt}"
                     Stroke="{StaticResource PbStroke}" StrokeThickness="1">
@@ -20,65 +21,44 @@
                 <Label Text="TetherLink" Style="{StaticResource PbTitle}" FontSize="21" />
                 <Label Text="подключение через телефон" Style="{StaticResource PbSubtitle}" />
             </VerticalStackLayout>
-            <Button Grid.Column="2" Text="⟳" FontSize="19"
+            <Button x:Name="RefreshButton" Grid.Column="2" Text="⟳" FontSize="19"
                     BackgroundColor="{StaticResource PbSurfaceAlt}"
                     TextColor="{StaticResource PbText}"
                     BorderColor="{StaticResource PbStroke}" BorderWidth="1"
                     CornerRadius="0" HeightRequest="42" WidthRequest="42"
-                    Padding="0" Command="{Binding RefreshCommand}" />
+                    Padding="0" Command="{Binding RefreshCommand}"
+                    Clicked="OnRefreshClicked" />
         </Grid>
 
         <ScrollView Grid.Row="1">
             <VerticalStackLayout Padding="26,14,26,26" Spacing="18"
                                  MaximumWidthRequest="620" HorizontalOptions="Center">
 
-                <!-- Кнопка питания -->
+                <!-- Кнопка питания: общий с Android компонент с анимациями -->
                 <VerticalStackLayout Spacing="4">
-                    <Grid WidthRequest="270" HeightRequest="270" HorizontalOptions="Center">
-                        <!-- Свечение: радиальный градиент внутри макета, чтобы его
-                             не обрезала верхняя кромка ScrollView. -->
-                        <Border WidthRequest="270" HeightRequest="270" StrokeThickness="0"
-                                Opacity="{Binding PowerGlowOpacity}" InputTransparent="True">
-                            <Border.Background>
-                                <RadialGradientBrush Center="0.5,0.5" Radius="0.5">
-                                    <GradientStop Color="#003ED598" Offset="0.60" />
-                                    <GradientStop Color="#553ED598" Offset="0.79" />
-                                    <GradientStop Color="#003ED598" Offset="1.0" />
-                                </RadialGradientBrush>
-                            </Border.Background>
-                        </Border>
-
-                        <Border WidthRequest="190" HeightRequest="190" Padding="0"
-                                StrokeThickness="2" Stroke="{Binding PowerStroke}"
-                                BackgroundColor="{StaticResource PbSurface}"
-                                StrokeShape="RoundRectangle 95" HorizontalOptions="Center" VerticalOptions="Center">
-                            <Border.GestureRecognizers>
-                                <TapGestureRecognizer Command="{Binding ToggleCommand}" />
-                            </Border.GestureRecognizers>
-                            <VerticalStackLayout VerticalOptions="Center" HorizontalOptions="Center" Spacing="2">
-                                <Label Text="{Binding PowerText}" FontSize="18" FontAttributes="Bold"
-                                       TextColor="{Binding PowerTextColor}" HorizontalTextAlignment="Center" />
-                                <Label Text="{Binding PowerSubText}" FontSize="11" TextColor="{StaticResource PbMuted}"
-                                       HorizontalTextAlignment="Center" Margin="8,0" />
-                            </VerticalStackLayout>
-                        </Border>
-                    </Grid>
+                    <shared:PbPowerRing x:Name="PowerRing"
+                                        IsOn="{Binding IsRunning}"
+                                        IsBusy="{Binding IsBusy}"
+                                        IsWarning="{Binding IsWarning}"
+                                        Title="{Binding PowerText}"
+                                        Subtitle="{Binding PowerSubText}"
+                                        Command="{Binding ToggleCommand}" />
 
                     <HorizontalStackLayout Spacing="8" HorizontalOptions="Center" Margin="0,2,0,0">
-                        <Border Style="{StaticResource PbChip}">
+                        <Border x:Name="ModeChip" Style="{StaticResource PbChip}">
                             <Label Text="{Binding ModeName}" Style="{StaticResource PbAccentValue}" />
                         </Border>
-                        <Border Style="{StaticResource PbChip}">
+                        <Border x:Name="EndpointChip" Style="{StaticResource PbChip}">
                             <Label Text="{Binding Endpoint}" Style="{StaticResource PbAccentValue}" />
                         </Border>
                     </HorizontalStackLayout>
 
-                    <Label Text="{Binding DetailText}" Style="{StaticResource PbSubtitle}"
+                    <Label x:Name="DetailLabel" Text="{Binding DetailText}" Style="{StaticResource PbSubtitle}"
                            HorizontalTextAlignment="Center" Margin="12,10,12,0" />
                 </VerticalStackLayout>
 
                 <!-- Настройки -->
-                <Border Style="{StaticResource PbCard}">
+                <Border x:Name="SettingsCard" Style="{StaticResource PbCard}">
                     <VerticalStackLayout Spacing="14">
                         <Label Text="НАСТРОЙКИ" Style="{StaticResource PbCaption}" />
 
@@ -131,7 +111,7 @@
                 </Border>
 
                 <!-- Единственный путь — точка доступа телефона -->
-                <Border Style="{StaticResource PbCardFlat}">
+                <Border x:Name="PhoneCard" Style="{StaticResource PbCardFlat}">
                     <VerticalStackLayout Spacing="12">
                         <Label Text="ТЕЛЕФОН В ТОЧКЕ ДОСТУПА" Style="{StaticResource PbCaption}" />
 
@@ -165,7 +145,7 @@
                 </Border>
 
                 <!-- Журнал -->
-                <Border Style="{StaticResource PbCard}">
+                <Border x:Name="LogCard" Style="{StaticResource PbCard}">
                     <VerticalStackLayout Spacing="8">
                         <Label Text="ЖУРНАЛ" Style="{StaticResource PbCaption}" />
                         <Label Text="{Binding LogText}" Style="{StaticResource PbLog}" />
