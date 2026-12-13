@@ -19,7 +19,7 @@
             </Border>
             <VerticalStackLayout Grid.Column="1" Spacing="1" VerticalOptions="Center">
                 <Label Text="TetherLink" Style="{StaticResource PbTitle}" FontSize="21" />
-                <Label Text="подключение через телефон" Style="{StaticResource PbSubtitle}" />
+                <Label Text="доступ в интернет через телефон" Style="{StaticResource PbSubtitle}" />
             </VerticalStackLayout>
             <Button x:Name="RefreshButton" Grid.Column="2" Text="⟳" FontSize="19"
                     BackgroundColor="{StaticResource PbSurfaceAlt}"
@@ -60,12 +60,12 @@
                 <!-- Настройки -->
                 <Border x:Name="SettingsCard" Style="{StaticResource PbCard}">
                     <VerticalStackLayout Spacing="14">
-                        <Label Text="НАСТРОЙКИ" Style="{StaticResource PbCaption}" />
+                        <Label Text="ПАРАМЕТРЫ" Style="{StaticResource PbCaption}" />
 
                         <Grid ColumnDefinitions="*,132" ColumnSpacing="12">
                             <VerticalStackLayout Spacing="2" VerticalOptions="Center">
                                 <Label Text="Порт" Style="{StaticResource PbValue}" />
-                                <Label Text="тот же, что на телефоне" Style="{StaticResource PbSubtitle}" />
+                                <Label Text="должен совпадать с портом на телефоне" Style="{StaticResource PbSubtitle}" />
                             </VerticalStackLayout>
                             <Border Grid.Column="1" Style="{StaticResource PbField}">
                                 <Entry Text="{Binding PortText}" Keyboard="Numeric"
@@ -78,31 +78,31 @@
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                             <VerticalStackLayout Spacing="2" VerticalOptions="Center">
                                 <Label Text="Системный прокси Windows" Style="{StaticResource PbValue}" />
-                                <Label Text="браузеры и приложения подхватят сразу" Style="{StaticResource PbSubtitle}" />
+                                <Label Text="применяется к браузерам и приложениям Windows" Style="{StaticResource PbSubtitle}" />
                             </VerticalStackLayout>
                             <controls:PbToggle Grid.Column="1" IsToggled="{Binding SetSystemProxy}" />
                         </Grid>
 
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                             <VerticalStackLayout Spacing="2" VerticalOptions="Center">
-                                <Label Text="Переменные HTTP_PROXY / HTTPS_PROXY" Style="{StaticResource PbValue}" />
-                                <Label Text="нужно opencode, git, npm, docker" Style="{StaticResource PbSubtitle}" />
+                                <Label Text="Переменные HTTP_PROXY и HTTPS_PROXY" Style="{StaticResource PbValue}" />
+                                <Label Text="требуются для OpenCode, git, npm и docker" Style="{StaticResource PbSubtitle}" />
                             </VerticalStackLayout>
                             <controls:PbToggle Grid.Column="1" IsToggled="{Binding SetEnvironmentProxy}" />
                         </Grid>
 
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                             <VerticalStackLayout Spacing="2" VerticalOptions="Center">
-                                <Label Text="Закрывать сессию OpenCode" Style="{StaticResource PbValue}" />
-                                <Label Text="при смене прокси — новый запуск подхватит настройки" Style="{StaticResource PbSubtitle}" />
+                                <Label Text="Завершать сеанс OpenCode" Style="{StaticResource PbValue}" />
+                                <Label Text="при изменении прокси новый запуск применит актуальные параметры" Style="{StaticResource PbSubtitle}" />
                             </VerticalStackLayout>
                             <controls:PbToggle Grid.Column="1" IsToggled="{Binding CloseOpencodeSession}" />
                         </Grid>
 
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                             <VerticalStackLayout Spacing="2" VerticalOptions="Center">
-                                <Label Text="Переподключаться сам" Style="{StaticResource PbValue}" />
-                                <Label Text="если кабель/USB уснул — связь вернётся сама" Style="{StaticResource PbSubtitle}" />
+                                <Label Text="Автоматическое переподключение" Style="{StaticResource PbValue}" />
+                                <Label Text="восстановление соединения после потери связи" Style="{StaticResource PbSubtitle}" />
                             </VerticalStackLayout>
                             <controls:PbToggle Grid.Column="1" IsToggled="{Binding AutoReconnect}" />
                         </Grid>
@@ -113,12 +113,12 @@
                 <!-- Единственный путь — точка доступа телефона -->
                 <Border x:Name="PhoneCard" Style="{StaticResource PbCardFlat}">
                     <VerticalStackLayout Spacing="12">
-                        <Label Text="ТЕЛЕФОН В ТОЧКЕ ДОСТУПА" Style="{StaticResource PbCaption}" />
+                        <Label Text="ТЕЛЕФОН В СЕТИ" Style="{StaticResource PbCaption}" />
 
                         <Grid ColumnDefinitions="*,170" ColumnSpacing="12">
                             <VerticalStackLayout Spacing="2" VerticalOptions="Center">
-                                <Label Text="IP телефона в сети" Style="{StaticResource PbValue}" />
-                                <Label Text="найдётся сам, даже если это другой телефон" Style="{StaticResource PbSubtitle}" />
+                                <Label Text="IP-адрес телефона" Style="{StaticResource PbValue}" />
+                                <Label Text="определяется автоматически по шлюзу Wi-Fi" Style="{StaticResource PbSubtitle}" />
                             </VerticalStackLayout>
                             <Border Grid.Column="1" Style="{StaticResource PbField}">
                                 <Entry Text="{Binding PhoneIp}" Keyboard="Numeric"
@@ -132,14 +132,14 @@
                         <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
                             <Button Grid.Column="0" Text="Проверить" Command="{Binding CheckPhoneCommand}"
                                     Style="{StaticResource PbGhostButton}" FontSize="13" HeightRequest="40" Padding="0" />
-                            <Button Grid.Column="1" Text="Сети Wi-Fi" Command="{Binding OpenWifiSettingsCommand}"
+                            <Button Grid.Column="1" Text="Wi-Fi" Command="{Binding OpenWifiSettingsCommand}"
                                     Style="{StaticResource PbGhostButton}" FontSize="13" HeightRequest="40" Padding="0" />
                             <Button Grid.Column="2" Text="Сброс сети" Command="{Binding ResetNetworkCommand}"
                                     Style="{StaticResource PbDangerButton}" FontSize="13" HeightRequest="40" Padding="0" />
                         </Grid>
-                        <Label Text="«Сброс сети» возвращает системный прокси и переменные окружения
-                               (для opencode/git) в состояние до подключения, не трогает чужой прокси
-                               и чистит DNS-кэш. После сброса запустите opencode заново."
+                        <Label Text="«Сброс сети» восстанавливает системный прокси и переменные окружения
+                               (для OpenCode и git), не изменяет сторонние настройки прокси и очищает кэш DNS.
+                               После сброса запустите OpenCode повторно."
                                Style="{StaticResource PbSubtitle}" FontSize="11" />
                     </VerticalStackLayout>
                 </Border>
@@ -147,7 +147,7 @@
                 <!-- Журнал -->
                 <Border x:Name="LogCard" Style="{StaticResource PbCard}">
                     <VerticalStackLayout Spacing="8">
-                        <Label Text="ЖУРНАЛ" Style="{StaticResource PbCaption}" />
+                        <Label Text="ЖУРНАЛ СОБЫТИЙ" Style="{StaticResource PbCaption}" />
                         <Label Text="{Binding LogText}" Style="{StaticResource PbLog}" />
                     </VerticalStackLayout>
                 </Border>

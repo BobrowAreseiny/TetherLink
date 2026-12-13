@@ -18,7 +18,7 @@
             </Border>
             <VerticalStackLayout Grid.Column="1" Spacing="1" VerticalOptions="Center">
                 <Label Text="TetherLink" Style="{StaticResource PbTitle}" FontSize="21" />
-                <Label Text="прокси в точке доступа" Style="{StaticResource PbSubtitle}" />
+                <Label Text="прокси на телефоне" Style="{StaticResource PbSubtitle}" />
             </VerticalStackLayout>
             <Button x:Name="RefreshButton" Grid.Column="2" Text="⟳" FontSize="19"
                     BackgroundColor="{StaticResource PbSurfaceAlt}"
@@ -58,14 +58,14 @@
                 <!-- Для ноутбука -->
                 <Border x:Name="NotebookCard" Style="{StaticResource PbCard}">
                     <VerticalStackLayout Spacing="10">
-                        <Label Text="ДЛЯ НОУТБУКА" Style="{StaticResource PbCaption}" />
+                        <Label Text="АДРЕС ПРОКСИ-СЕРВЕРА" Style="{StaticResource PbCaption}" />
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                             <Label Text="{Binding ClientAddress}" Style="{StaticResource PbCode}"
                                    LineBreakMode="MiddleTruncation" VerticalOptions="Center" />
-                            <Button Grid.Column="1" Text="Копировать" Command="{Binding CopyAddressCommand}"
+                            <Button Grid.Column="1" Text="Скопировать" Command="{Binding CopyAddressCommand}"
                                     Style="{StaticResource PbGhostButton}" FontSize="12" HeightRequest="36" />
                         </Grid>
-                        <Label Text="Приложение на компьютере находит этот адрес само — по шлюзу Wi-Fi."
+                        <Label Text="Приложение на компьютере определяет этот адрес автоматически по шлюзу Wi-Fi."
                                Style="{StaticResource PbSubtitle}" FontSize="12" />
                     </VerticalStackLayout>
                 </Border>
@@ -73,7 +73,7 @@
                 <!-- Трафик -->
                 <Border x:Name="TrafficCard" Style="{StaticResource PbCard}">
                     <VerticalStackLayout Spacing="10">
-                        <Label Text="ТРАФИК" Style="{StaticResource PbCaption}" />
+                        <Label Text="СТАТИСТИКА ТРАФИКА" Style="{StaticResource PbCaption}" />
 
                         <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
                             <Label Text="Скорость" Style="{StaticResource PbSubtitle}" VerticalOptions="Center" />
@@ -82,7 +82,7 @@
                                 <Label Text="{Binding SpeedUp}" Style="{StaticResource PbValue}" />
                             </HorizontalStackLayout>
 
-                            <Label Grid.Row="1" Text="Всего" Style="{StaticResource PbSubtitle}" VerticalOptions="Center" />
+                            <Label Grid.Row="1" Text="Объём" Style="{StaticResource PbSubtitle}" VerticalOptions="Center" />
                             <HorizontalStackLayout Grid.Row="1" Grid.Column="1" Spacing="14" HorizontalOptions="End">
                                 <Label Text="{Binding TrafficDown}" Style="{StaticResource PbValue}" />
                                 <Label Text="{Binding TrafficUp}" Style="{StaticResource PbValue}" />
@@ -97,7 +97,7 @@
                                    Style="{StaticResource PbValue}" HorizontalTextAlignment="End" />
                         </Grid>
 
-                        <Label Text="Устройства — уникальные IP в точке доступа. ↓ входящий · ↑ исходящий. Счётчики обнуляются при перезапуске прокси."
+                        <Label Text="Устройства: уникальные IP-адреса клиентов точки доступа. ↓ входящий трафик, ↑ исходящий. Счётчики сбрасываются при перезапуске прокси-сервера."
                                Style="{StaticResource PbSubtitle}" FontSize="11" />
                     </VerticalStackLayout>
                 </Border>
@@ -105,12 +105,12 @@
                 <!-- Настройки -->
                 <Border x:Name="SettingsCard" Style="{StaticResource PbCard}">
                     <VerticalStackLayout Spacing="14">
-                        <Label Text="НАСТРОЙКИ" Style="{StaticResource PbCaption}" />
+                        <Label Text="ПАРАМЕТРЫ" Style="{StaticResource PbCaption}" />
 
                         <Grid ColumnDefinitions="*,132" ColumnSpacing="12">
                             <VerticalStackLayout Spacing="2" VerticalOptions="Center">
                                 <Label Text="Порт" Style="{StaticResource PbValue}" />
-                                <Label Text="HTTP + SOCKS5, тот же на ноутбуке" Style="{StaticResource PbSubtitle}" />
+                                <Label Text="HTTP и SOCKS5; должен совпадать с портом на ноутбуке" Style="{StaticResource PbSubtitle}" />
                             </VerticalStackLayout>
                             <Border Grid.Column="1" Style="{StaticResource PbField}">
                                 <Entry Text="{Binding PortText}" Keyboard="Numeric"
@@ -121,7 +121,7 @@
                         <BoxView Style="{StaticResource PbDivider}" />
 
                         <VerticalStackLayout Spacing="6">
-                            <Label Text="Прокси работает только в точке доступа: включите её, затем нажмите кольцо."
+                            <Label Text="Прокси-сервер работает в сети телефона. Включите точку доступа и нажмите центральную кнопку."
                                    Style="{StaticResource PbSubtitle}" FontSize="12" />
                         </VerticalStackLayout>
                     </VerticalStackLayout>
@@ -130,7 +130,7 @@
                 <!-- Журнал -->
                 <Border x:Name="LogCard" Style="{StaticResource PbCard}">
                     <VerticalStackLayout Spacing="8">
-                        <Label Text="ЖУРНАЛ" Style="{StaticResource PbCaption}" />
+                        <Label Text="ЖУРНАЛ СОБЫТИЙ" Style="{StaticResource PbCaption}" />
                         <Label Text="{Binding LogText}" Style="{StaticResource PbLog}" />
                     </VerticalStackLayout>
                 </Border>

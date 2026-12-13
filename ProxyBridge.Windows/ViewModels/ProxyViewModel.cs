@@ -22,7 +22,7 @@ public partial class ProxyViewModel : ObservableObject
     private bool _isWarning;
 
     [ObservableProperty]
-    private string _detailText = "Нажмите кольцо, чтобы подключиться";
+    private string _detailText = "Нажмите центральную кнопку для подключения";
 
     [ObservableProperty]
     private string _portText = "9000";
@@ -52,7 +52,7 @@ public partial class ProxyViewModel : ObservableObject
     private string _powerText = "Отключено";
 
     [ObservableProperty]
-    private string _powerSubText = "нажмите, чтобы подключиться";
+    private string _powerSubText = "нажмите для подключения";
 
     // Последний результат действия: Refresh() не должен его затирать,
     // иначе причина отказа исчезает через мгновение после нажатия.
@@ -180,14 +180,14 @@ public partial class ProxyViewModel : ObservableObject
 
         if (!int.TryParse(PortText, out var port) || port is < 1 or > 65535)
         {
-            RememberAction(false, "Порт должен быть 1..65535");
+            RememberAction(false, "Допустимый диапазон портов: от 1 до 65535");
             Refresh();
             return;
         }
 
         IsBusy = true;
         _connectCts = new CancellationTokenSource();
-        DetailText = "Проверяю канал до телефона…";
+        DetailText = "Проверка соединения с телефоном";
         Refresh();
 
         var progress = new Progress<string>(message =>
@@ -214,8 +214,8 @@ public partial class ProxyViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            RememberAction(false, $"Не удалось подключиться: {ex.Message}");
-            DetailText = _lastActionMessage ?? "Не удалось подключиться";
+            RememberAction(false, $"Ошибка подключения: {ex.Message}");
+            DetailText = _lastActionMessage ?? "Ошибка подключения";
         }
         finally
         {
@@ -241,7 +241,7 @@ public partial class ProxyViewModel : ObservableObject
     [RelayCommand]
     private async Task CheckPhoneAsync()
     {
-        CheckResultText = "Проверяю…";
+        CheckResultText = "Проверка";
 
         var host = ProxySession.IsRunning ? ProxySession.EndpointHost : PhoneIp.Trim();
         var (ok, message) = await ProxyBridge.Core.ProxyProbe.CheckEndToEndAsync(host, Port);
@@ -287,21 +287,21 @@ public partial class ProxyViewModel : ObservableObject
 
         IsBusy = true;
         PowerText = "Сброс";
-        PowerSubText = "возвращаю стандартные настройки…";
-        DetailText = "Сбрасываю сетевые настройки к стандартным…";
+        PowerSubText = "восстановление стандартных параметров";
+        DetailText = "Восстановление стандартных сетевых параметров";
         Refresh();
 
         try
         {
             var report = await Task.Run(ProxySession.ResetNetworkToDefaults);
 
-            RememberAction(true, "Сеть сброшена к стандарту. Перезапустите opencode и терминалы, если они были открыты.");
-            DetailText = $"Сброс выполнен: {report}. Перезапустите opencode, если он был открыт.";
+            RememberAction(true, "Сетевые параметры восстановлены. Перезапустите OpenCode и терминалы, если они были открыты.");
+            DetailText = $"Сброс выполнен: {report}. Перезапустите OpenCode, если он был открыт.";
         }
         catch (Exception ex)
         {
-            RememberAction(false, $"Сброс не удался: {ex.Message}");
-            DetailText = _lastActionMessage ?? "Сброс не удался";
+            RememberAction(false, $"Не удалось выполнить сброс: {ex.Message}");
+            DetailText = _lastActionMessage ?? "Не удалось выполнить сброс";
         }
         finally
         {
@@ -320,11 +320,11 @@ public partial class ProxyViewModel : ObservableObject
         try
         {
             await Launcher.Default.OpenAsync("ms-settings:network-wifi");
-            DetailText = "Выберите точку доступа телефона в списке Wi-Fi";
+            DetailText = "Выберите точку доступа телефона в списке сетей Wi-Fi";
         }
         catch (Exception ex)
         {
-            DetailText = $"Не удалось открыть настройки Wi-Fi: {ex.Message}";
+            DetailText = $"Не удалось открыть параметры Wi-Fi: {ex.Message}";
         }
     }
 
@@ -356,13 +356,13 @@ public partial class ProxyViewModel : ObservableObject
             var linkLost = ProxySession.LinkLost;
             IsWarning = linkLost;
             PowerText = linkLost ? "Нет связи" : "Подключено";
-            PowerSubText = linkLost ? "восстанавливаю…" : "нажмите, чтобы отключить";
+            PowerSubText = linkLost ? "восстановление связи" : "нажмите для отключения";
 
             // При потере связи самое полезное — сказать, что делать:
             // скорее всего, ноутбук ушёл в другую сеть (домашний Wi-Fi).
             DetailText = linkLost
-                ? "Телефон недоступен — подключитесь к его точке доступа"
-                : $"Через точку доступа {ProxySession.EndpointHost}:{ProxySession.Port}";
+                ? "Телефон недоступен. Подключите ноутбук к точке доступа телефона."
+                : $"Подключено через точку доступа {ProxySession.EndpointHost}:{ProxySession.Port}";
         }
         else
         {
@@ -370,8 +370,8 @@ public partial class ProxyViewModel : ObservableObject
                                 DateTime.UtcNow - _lastActionAt < TimeSpan.FromSeconds(20);
 
             IsWarning = recentFailure;
-            PowerText = IsBusy ? "Проверяю" : "Отключено";
-            PowerSubText = IsBusy ? "жду телефон…" : "нажмите, чтобы подключиться";
+            PowerText = IsBusy ? "Проверка" : "Отключено";
+            PowerSubText = IsBusy ? "ожидание телефона" : "нажмите для подключения";
 
             // Недавняя неудача важнее общей подсказки: показываем её ещё 20 секунд.
             if (recentFailure)
@@ -384,7 +384,7 @@ public partial class ProxyViewModel : ObservableObject
 
                 // Если телефон есть в сети, но прокси на нём не отвечает —
                 // предупреждаем прямо, а не даём копить попытки.
-                DetailText = "Нажмите кольцо, чтобы подключиться";
+                DetailText = "Нажмите центральную кнопку для подключения";
             }
         }
 

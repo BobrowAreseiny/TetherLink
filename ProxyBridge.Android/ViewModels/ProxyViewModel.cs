@@ -26,7 +26,7 @@ public partial class ProxyViewModel : ObservableObject
     private string _statusText = "Выключено";
 
     [ObservableProperty]
-    private string _detailText = "Нажмите кольцо, чтобы включить";
+    private string _detailText = "Нажмите центральную кнопку для включения";
 
     [ObservableProperty]
     private string _ipAddress = "—";
@@ -60,7 +60,7 @@ public partial class ProxyViewModel : ObservableObject
     private string _powerText = "Выключено";
 
     [ObservableProperty]
-    private string _powerSubText = "нажмите, чтобы включить";
+    private string _powerSubText = "нажмите для включения";
 
     private IDispatcherTimer? _uiTimer;
 
@@ -94,11 +94,11 @@ public partial class ProxyViewModel : ObservableObject
 
     partial void OnIsBusyChanged(bool value)
     {
-        // Кольцо должно сразу показать «Проверяю», не дожидаясь тика таймера.
+        // Кольцо должно сразу показать «Проверка», не дожидаясь тика таймера.
         if (value && !IsRunning)
         {
-            PowerText = "Проверяю";
-            PowerSubText = "жду телефон…";
+            PowerText = "Проверка";
+            PowerSubText = "ожидание телефона";
         }
     }
 
@@ -163,7 +163,7 @@ public partial class ProxyViewModel : ObservableObject
         if (!int.TryParse(PortText, out var port) || port is < 1 or > 65535)
         {
             StatusText = "Выключено";
-            DetailText = "Порт должен быть 1..65535";
+            DetailText = "Допустимый диапазон портов: от 1 до 65535";
             return;
         }
 
@@ -179,7 +179,7 @@ public partial class ProxyViewModel : ObservableObject
         var address = HotspotIpResolver.ResolveAdvertisedAddress(context);
         if (address is null)
         {
-            const string noHotspot = "Точка доступа не найдена — включите её и нажмите кольцо снова";
+            const string noHotspot = "Точка доступа не найдена. Включите её и повторите попытку.";
             Remember(false, noHotspot);
             StatusText = "Выключено";
             DetailText = noHotspot;
@@ -188,8 +188,8 @@ public partial class ProxyViewModel : ObservableObject
         }
 
         IpAddress = address.ToString();
-        StatusText = "Включаю…";
-        DetailText = $"Прокси будет доступен по {address}:{port}";
+        StatusText = "Включение";
+        DetailText = $"Прокси-сервер будет доступен по адресу {address}:{port}";
 
         await EnsureNotificationPermissionAsync();
 
@@ -222,7 +222,7 @@ public partial class ProxyViewModel : ObservableObject
         if (!IsRunning)
         {
             var reason = string.IsNullOrEmpty(ProxyForegroundService.LastError)
-                ? $"Прокси не запустился — проверьте порт {port} и точку доступа"
+                ? $"Не удалось запустить прокси-сервер. Проверьте порт {port} и точку доступа."
                 : ProxyForegroundService.LastError;
 
             Remember(false, reason);
@@ -262,11 +262,11 @@ public partial class ProxyViewModel : ObservableObject
         try
         {
             await Clipboard.SetTextAsync(ClientAddress);
-            DetailText = "Адрес скопирован";
+            DetailText = "Адрес скопирован в буфер обмена";
         }
         catch (Exception ex)
         {
-            DetailText = $"Не удалось скопировать: {ex.Message}";
+            DetailText = $"Не удалось скопировать адрес: {ex.Message}";
         }
     }
 
@@ -321,22 +321,22 @@ public partial class ProxyViewModel : ObservableObject
             {
                 if (hotspotLost)
                 {
-                    DetailText = "Точка доступа пропала — включите её, прокси продолжит работать";
+                    DetailText = "Точка доступа недоступна. Включите её: прокси-сервер продолжит работу.";
                 }
                 else
                 {
-                    DetailText = $"Устройства подключаются к {ProxyForegroundService.AdvertisedHost}:{port}";
+                    DetailText = $"Прокси-сервер доступен по адресу {ProxyForegroundService.AdvertisedHost}:{port}";
                     Remember(true, DetailText);
                 }
             }
             else if (recentFailure)
             {
-                // Причина отказа живёт дольше одного тика таймера.
+                // Причина отказа сохраняется дольше одного тика таймера.
                 DetailText = _lastMessage!;
             }
             else
             {
-                DetailText = "Нажмите кольцо, чтобы включить";
+                DetailText = "Нажмите центральную кнопку для включения";
             }
 
             var stats = ProxyForegroundService.Stats;
@@ -371,11 +371,11 @@ public partial class ProxyViewModel : ObservableObject
             LogText = ProxyForegroundService.LogText;
 
             PowerText = IsRunning
-                ? hotspotLost ? "Нет точки" : "Включено"
-                : IsBusy ? "Проверяю" : "Выключено";
+                ? hotspotLost ? "Нет точки доступа" : "Включено"
+                : IsBusy ? "Проверка" : "Выключено";
             PowerSubText = IsRunning
                 ? hotspotLost ? "включите точку доступа" : $"порт {port}"
-                : IsBusy ? "жду телефон…" : "нажмите, чтобы включить";
+                : IsBusy ? "ожидание телефона" : "нажмите для включения";
 
             OnPropertyChanged(nameof(ClientAddress));
         }

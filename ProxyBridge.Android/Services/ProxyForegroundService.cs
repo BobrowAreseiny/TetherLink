@@ -85,7 +85,7 @@ public sealed class ProxyForegroundService : Service
         }
         catch (Exception ex)
         {
-            Log($"stop request failed: {ex.Message}");
+            Log($"Не удалось остановить сервис: {ex.Message}");
         }
     }
 
@@ -95,7 +95,7 @@ public sealed class ProxyForegroundService : Service
         // а поднимать прокси без ведома пользователя нельзя.
         if (intent is null)
         {
-            Log("Сервис перезапущен системой без настроек — останавливаемся");
+            Log("Сервис перезапущен системой без параметров. Выполняется остановка.");
             StopSelf();
             return StartCommandResult.NotSticky;
         }
@@ -141,7 +141,7 @@ public sealed class ProxyForegroundService : Service
         var hotspotIp = HotspotIpResolver.ResolveAdvertisedAddress(this);
         if (hotspotIp is null)
         {
-            SetError("Точка доступа не найдена — включите её и нажмите кольцо снова");
+            SetError("Точка доступа не найдена. Включите её и повторите попытку.");
             // Не оставляем foreground-уведомление висеть: иначе шторка утверждает,
             // что прокси работает, хотя сервер не запущен и порт не слушается.
             // Пользователь включит точку доступа и нажмёт кольцо ещё раз.
@@ -150,13 +150,13 @@ public sealed class ProxyForegroundService : Service
         }
 
         if (!HotspotIpResolver.InHotspotSubnet(hotspotIp))
-            Log($"Интерфейс точки доступа не найден — публикуем адрес {hotspotIp}");
+            Log($"Интерфейс точки доступа не найден. Публикуется адрес {hotspotIp}");
 
         // Проверяем стелс-маскировку (TTL сокетов, фильтр телеметрии). Если она
         // недоступна, прокси всё равно запускаем: лучше работать без маскировки,
         // чем не работать вовсе. Предупреждение останется в журнале.
         if (!CarrierStealthFilter.VerifyStealthEnvironment())
-            Log("Предупреждение: стелс-маскировка недоступна — TTL сокетов может не меняться");
+            Log("Внимание: маскировка трафика недоступна, TTL сокетов может не изменяться.");
 
         var stats = new TrafficStats();
         var options = new ProxyServerOptions
@@ -176,8 +176,8 @@ public sealed class ProxyForegroundService : Service
             _advertisedHost = hotspotIp.ToString();
             _hotspotLost = false;
 
-            Log($"Сервер запущен: 0.0.0.0:{server.Port}");
-            Log($"Ноутбук подключается к {AdvertisedHost}:{server.Port}");
+            Log($"Прокси-сервер запущен: 0.0.0.0:{server.Port}");
+            Log($"Адрес для подключения: {AdvertisedHost}:{server.Port}");
 
             // Порт и адрес в уведомлении должны совпадать с реально запущенным сервером.
             UpdateNotification(server.Port);
@@ -185,7 +185,7 @@ public sealed class ProxyForegroundService : Service
         catch (Exception ex)
         {
             SetError(ex.Message);
-            Log($"Не удалось запустить сервер: {ex.Message}");
+            Log($"Не удалось запустить прокси-сервер: {ex.Message}");
             await server.DisposeAsync();
             StopSelf();
         }
@@ -216,7 +216,7 @@ public sealed class ProxyForegroundService : Service
 
         var channel = new NotificationChannel(ChannelId, "TetherLink", NotificationImportance.Low)
         {
-            Description = "Прокси для подключения ноутбука через точку доступа"
+            Description = "Прокси-сервер для подключения устройств через точку доступа"
         };
         manager?.CreateNotificationChannel(channel);
     }
@@ -241,15 +241,15 @@ public sealed class ProxyForegroundService : Service
         builder.SetContentTitle("TetherLink");
         var host = _advertisedHost ?? "0.0.0.0";
         builder.SetContentText(_hotspotLost
-            ? "Точка доступа пропала — жду включения"
-            : $"Прокси: {host}:{port}");
+            ? "Точка доступа недоступна. Ожидание подключения."
+            : $"Прокси-сервер: {host}:{port}");
         builder.SetSmallIcon(global::Android.Resource.Drawable.IcDialogInfo);
         builder.SetContentIntent(openPending);
         builder.SetOngoing(true);
         builder.SetAutoCancel(false);
         builder.SetOnlyAlertOnce(true);
         builder.SetPriority(NotificationCompat.PriorityLow);
-        builder.AddAction(0, "Стоп", stopPending);
+        builder.AddAction(0, "Остановить", stopPending);
         return builder.Build()!;
     }
 
@@ -287,7 +287,7 @@ public sealed class ProxyForegroundService : Service
                 if (!_hotspotLost)
                 {
                     _hotspotLost = true;
-                    Log("Точка доступа пропала — прокси ждёт её включения");
+                    Log("Точка доступа недоступна. Прокси-сервер ожидает её включения.");
                     UpdateNotification(server.Port);
                 }
 
@@ -298,7 +298,7 @@ public sealed class ProxyForegroundService : Service
             if (wasLost)
             {
                 _hotspotLost = false;
-                Log("Точка доступа снова доступна");
+                Log("Точка доступа снова доступна.");
             }
 
             var text = current.ToString();
@@ -311,7 +311,7 @@ public sealed class ProxyForegroundService : Service
 
             _advertisedHost = text;
             server.UpdateAdvertisedHost(current);
-            Log($"Адрес точки доступа обновился: {text}:{server.Port}");
+            Log($"Адрес точки доступа изменён: {text}:{server.Port}");
             UpdateNotification(server.Port);
         }
         catch (Exception ex)
@@ -412,7 +412,7 @@ public sealed class ProxyForegroundService : Service
         _hotspotLost = false;
 
         ReleaseWakeLock();
-        Log("Сервер остановлен, порт освобождён");
+        Log("Прокси-сервер остановлен, порт освобождён");
     }
 
     public override void OnDestroy()
@@ -427,7 +427,7 @@ public sealed class ProxyForegroundService : Service
         // foregroundServiceType=specialUse и wake lock удерживают сервис в фоне.
         // На Samsung это особенно важно: без stopWithTask=false система убивает сервис при
         // очистке стека задач, и соединение с ноутбуком обрывается.
-        Log("Приложение убрано из списка задач — прокси продолжает работать");
+        Log("Приложение удалено из списка задач. Прокси-сервер продолжает работу.");
         base.OnTaskRemoved(rootIntent);
     }
 

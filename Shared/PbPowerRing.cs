@@ -139,7 +139,7 @@ public sealed class PbPowerRing : ContentView
                 Children = { _title, _subtitle },
             },
         };
-        SemanticProperties.SetHint(_ring, "Нажмите, чтобы включить или выключить прокси");
+        SemanticProperties.SetHint(_ring, "Нажмите для включения или отключения прокси-сервера.");
 
         var tap = new TapGestureRecognizer();
         tap.Tapped += OnTapped;
@@ -185,7 +185,7 @@ public sealed class PbPowerRing : ContentView
         propertyChanged: (b, _, n) => ((PbPowerRing)b).ApplyText(((PbPowerRing)b)._title, (string?)n, isTitle: true));
 
     public static readonly BindableProperty SubtitleProperty = BindableProperty.Create(
-        nameof(Subtitle), typeof(string), typeof(PbPowerRing), "нажмите, чтобы подключиться",
+        nameof(Subtitle), typeof(string), typeof(PbPowerRing), "нажмите для подключения",
         propertyChanged: (b, _, n) => ((PbPowerRing)b).ApplyText(((PbPowerRing)b)._subtitle, (string?)n, isTitle: false));
 
     public static readonly BindableProperty CommandProperty = BindableProperty.Create(

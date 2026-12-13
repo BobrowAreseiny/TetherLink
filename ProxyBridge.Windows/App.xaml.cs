@@ -42,11 +42,11 @@ public partial class App : Application
 		// Убираем их — при подключении выставим заново, уже с актуальным адресом.
 		if (ProxyEnvironment.ClearOrphanedVariables())
 		{
-			ProxySession.AppendLog("Убраны переменные прокси от прошлого запуска");
+			ProxySession.AppendLog("Удалены переменные прокси предыдущего запуска.");
 
 			// Если OpenCode уже работает с этими мёртвыми переменными — закрываем сессию,
 			// иначе он продолжит стучаться в пустоту до ручного перезапуска.
-			OpencodeSession.TerminateIfRunning("очищены переменные от прошлого запуска");
+			OpencodeSession.TerminateIfRunning("удалены переменные предыдущего запуска");
 		}
 
 		// Аварийная уборка: процесс завершается — прокси, порт и adb forward откатываем.

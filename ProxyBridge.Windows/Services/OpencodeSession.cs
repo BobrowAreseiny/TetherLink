@@ -54,7 +54,7 @@ internal static class OpencodeSession
 
             if (running.Count == 0) return false;
 
-            ProxySession.AppendLog($"Закрываю сессию OpenCode ({reason}) — при следующем запуске он прочитает актуальные настройки прокси");
+            ProxySession.AppendLog($"Завершение сеанса OpenCode ({reason}). При следующем запуске будут применены актуальные параметры прокси.");
 
             // 1. Мягкое закрытие окна — Electron успевает сохранить состояние.
             foreach (var p in running.Where(p => p.MainWindowHandle != IntPtr.Zero))
@@ -73,7 +73,7 @@ internal static class OpencodeSession
                 }
             }
 
-            ProxySession.AppendLog("Сессия OpenCode завершена");
+            ProxySession.AppendLog("Сеанс OpenCode завершён.");
             return true;
         }
         catch (Exception ex)

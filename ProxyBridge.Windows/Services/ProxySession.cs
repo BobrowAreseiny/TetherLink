@@ -66,7 +66,7 @@ internal static class ProxySession
         IProgress<string>? progress = null,
         CancellationToken ct = default)
     {
-        if (_running) return (true, "Уже подключено");
+        if (_running) return (true, "Соединение уже установлено");
 
         // Ждём, пока канал реально заработает: телефон мог ещё поднимать точку доступа
         // или приложение на нём ещё не нажало кольцо.
@@ -106,7 +106,7 @@ internal static class ProxySession
             AddCandidate(GatewayProbe.DetectPhoneAddress());
 
             if (candidates.Count == 0)
-                lastMessage = "Не найден IP телефона — подключитесь к его точке доступа";
+                lastMessage = "IP-адрес телефона не найден. Подключите ноутбук к точке доступа телефона.";
 
             // Проверяем ВСЕ известные адреса, а не только первый. Раньше здесь
             // брался candidates[0], и если в поле оставался заводской 192.168.43.1,
@@ -150,14 +150,14 @@ internal static class ProxySession
             // а адрес телефона — уже новый. Тогда ищем прокси перебором по подсети.
             if (attempt == 2 || (attempt > 2 && attempt % 3 == 0))
             {
-                progress?.Report("Ищу телефон в сети…");
+                progress?.Report("Поиск телефона в сети");
 
                 try
                 {
                     var found = await GatewayProbe.ScanSubnetForProxyAsync(port, ct).ConfigureAwait(false);
                     if (found is not null && !candidates.Contains(found, StringComparer.OrdinalIgnoreCase))
                     {
-                        AppendLog($"Телефон найден в сети: {found}");
+                        AppendLog($"Телефон обнаружен в сети: {found}");
                         candidates.Clear();
                         AddCandidate(found);
                     }
@@ -169,7 +169,7 @@ internal static class ProxySession
                 }
             }
 
-            progress?.Report($"{lastMessage} · попытка {attempt}");
+            progress?.Report($"{lastMessage} (попытка {attempt})");
 
             if (DateTime.UtcNow >= deadline) break;
 
@@ -186,7 +186,7 @@ internal static class ProxySession
 
         if (!ready)
         {
-            AppendLog($"Канал не готов: {lastMessage}");
+            AppendLog($"Соединение не готово: {lastMessage}");
             return (false, lastMessage);
         }
 
@@ -194,7 +194,7 @@ internal static class ProxySession
         // Подключение продолжается, но оператор может обнаружить трафик ноутбука.
         if (!CarrierStealthFilter.VerifyStealthEnvironment())
         {
-            AppendLog("Предупреждение: стелс-маскировка недоступна (требует прав администратора).");
+            AppendLog("Внимание: маскировка трафика недоступна (требуются права администратора).");
         }
 
         // Вот здесь и только здесь — момент, когда можно отдавать трафик в туннель.
@@ -204,7 +204,7 @@ internal static class ProxySession
         LinkLost = false;
         _systemProxyWanted = setSystemProxy;
         Interlocked.Exchange(ref _proxySuspended, 0);
-        AppendLog($"Канал проверен: {lastMessage}");
+        AppendLog($"Соединение проверено: {lastMessage}");
 
         if (setSystemProxy)
         {
@@ -221,11 +221,11 @@ internal static class ProxySession
                 if (WindowsTtlProtector.EnableCarrierStealthTtl())
                 {
                     Interlocked.Exchange(ref _ttlOwned, 1);
-                    AppendLog("Защита от раздачи (TTL = 65) успешно активирована");
+                    AppendLog("Маскировка TTL (65) включена.");
                 }
                 else
                 {
-                    AppendLog("Предупреждение: не удалось установить TTL = 65 (запустите приложение от Администратора)");
+                    AppendLog("Внимание: не удалось установить TTL 65. Запустите приложение от имени администратора.");
                 }
             }
             catch (Exception ex)
@@ -242,26 +242,26 @@ internal static class ProxySession
             {
                 ProxyEnvironment.Apply(host, port);
                 Interlocked.Exchange(ref _envOwned, 1);
-                AppendLog($"Переменные прокси заданы: HTTP_PROXY/HTTPS_PROXY = http://{host}:{port}");
+                AppendLog($"Переменные прокси установлены: HTTP_PROXY/HTTPS_PROXY = http://{host}:{port}");
 
                 // OpenCode читает переменные только при старте. Если он уже запущен,
                 // завершаем сессию — иначе запросы уйдут по старым настройкам.
-                if (OpencodeSession.TerminateIfRunning("включён прокси телефона"))
-                    AppendLog("Сессия OpenCode закрыта — при следующем запуске он пойдёт через телефон");
+                if (OpencodeSession.TerminateIfRunning("включён прокси-сервер телефона"))
+                    AppendLog("Сеанс OpenCode завершён. При следующем запуске будет использован прокси-сервер телефона.");
                 else if (OpencodeSession.IsRunning)
-                    AppendLog("OpenCode запущен и не закрыт (автозакрытие выключено) — перезапустите его вручную");
+                    AppendLog("OpenCode запущен; автоматическое завершение отключено. Перезапустите приложение вручную.");
             }
             catch (Exception ex)
             {
-                AppendLog($"Переменные окружения не заданы: {ex.Message}");
+                AppendLog($"Не удалось задать переменные окружения: {ex.Message}");
             }
         }
 
         StartWatchdog(port);
-        AppendLog($"Подключено через точку доступа {host}:{port}");
+        AppendLog($"Подключение установлено через точку доступа {host}:{port}");
         RaiseChanged();
 
-        return (true, $"Подключено: {host}:{port}");
+        return (true, $"Соединение установлено: {host}:{port}");
     }
 
     /// <summary>
@@ -288,7 +288,7 @@ internal static class ProxySession
                 if (WindowsProxy.HasSavedPrevious)
                 {
                     WindowsProxy.RestorePrevious();
-                    AppendLog("Восстановлены настройки системного прокси от прошлого запуска");
+                    AppendLog("Восстановлены параметры системного прокси предыдущего запуска.");
                 }
                 return;
             }
@@ -306,7 +306,7 @@ internal static class ProxySession
                 _systemProxyWanted = true;
                 Interlocked.Exchange(ref _proxyOwned, 1);
                 StartWatchdog(port);
-                AppendLog($"Восстановлено: прокси {host}:{port} уже работает");
+                AppendLog($"Соединение восстановлено: прокси-сервер {host}:{port} доступен.");
 
                 // Переменные окружения тоже могли остаться с прошлого раза —
                 // восстанавливаем их, чтобы адрес соответствовал текущей точке доступа.
@@ -326,11 +326,11 @@ internal static class ProxySession
             // Прокси не отвечает — возвращаем настройки, которые были до нас
             // (или просто выключаем, если прежних не было).
             WindowsProxy.RestorePrevious();
-            AppendLog($"Найден «висящий» прокси от прошлого запуска ({host}:{port}) — настройки восстановлены");
+            AppendLog($"Обнаружены параметры прокси предыдущего запуска ({host}:{port}). Параметры восстановлены.");
         }
         catch (Exception ex)
         {
-            AppendLog($"Проверка прошлого запуска: {ex.Message}");
+            AppendLog($"Проверка предыдущего запуска: {ex.Message}");
         }
     }
 
@@ -370,7 +370,7 @@ internal static class ProxySession
             if (LinkLost)
             {
                 LinkLost = false;
-                AppendLog("Связь с телефоном восстановлена");
+                AppendLog("Связь с телефоном восстановлена.");
                 RaiseChanged();
             }
 
@@ -386,7 +386,7 @@ internal static class ProxySession
         if (!LinkLost)
         {
             LinkLost = true;
-            AppendLog("Связь с телефоном пропала — восстанавливаю…");
+            AppendLog("Связь с телефоном потеряна. Выполняется восстановление.");
             RaiseChanged();
         }
 
@@ -417,7 +417,7 @@ internal static class ProxySession
             var removed = ProxyEnvironment.ForceClear($"http://{_phoneHost}:{_port}");
             Interlocked.Exchange(ref _envSuspended, 1);
             if (removed > 0)
-                AppendLog($"Переменные прокси возвращены в прежнее состояние: телефон недоступен — opencode и git не будут стучаться в пустоту");
+                AppendLog($"Переменные прокси восстановлены: телефон недоступен, OpenCode и git не будут обращаться к недоступному прокси.");
 
             // 2. Системный прокси Windows — только если включали его мы.
             if (_systemProxyWanted)
@@ -426,17 +426,17 @@ internal static class ProxySession
                 if (owned || WindowsProxy.IsOursActive())
                 {
                     WindowsProxy.RestorePrevious();
-                    AppendLog("Телефон вне сети — системный прокси Windows возвращён в прежнее состояние");
+                    AppendLog("Телефон недоступен. Системный прокси Windows возвращён в предыдущее состояние.");
                 }
             }
 
             // OpenCode сейчас работал через мёртвый прокси — завершаем сессию,
             // чтобы следующий запуск прочитал актуальные настройки.
-            OpencodeSession.TerminateIfRunning("телефон пропал из сети");
+            OpencodeSession.TerminateIfRunning("телефон недоступен");
         }
         catch (Exception ex)
         {
-            AppendLog($"Не удалось временно снять прокси: {ex.Message}");
+            AppendLog($"Не удалось временно отключить прокси: {ex.Message}");
         }
     }
 
@@ -463,16 +463,16 @@ internal static class ProxySession
             {
                 ProxyEnvironment.Apply(_phoneHost, _port);
                 Interlocked.Exchange(ref _envOwned, 1);
-                AppendLog($"Переменные прокси возвращены: http://{_phoneHost}:{_port}");
+                AppendLog($"Переменные прокси восстановлены: http://{_phoneHost}:{_port}");
             }
 
             // Пока телефон был недоступен, OpenCode мог быть закрыт — следующий
             // запуск подхватит актуальные настройки. Если остался жив — закрываем.
-            OpencodeSession.TerminateIfRunning("связь с телефоном вернулась");
+            OpencodeSession.TerminateIfRunning("связь с телефоном восстановлена");
         }
         catch (Exception ex)
         {
-            AppendLog($"Не удалось вернуть прокси: {ex.Message}");
+            AppendLog($"Не удалось восстановить прокси: {ex.Message}");
         }
     }
 
@@ -504,7 +504,7 @@ internal static class ProxySession
                     !string.Equals(gateway, _phoneHost, StringComparison.OrdinalIgnoreCase) &&
                     IsReachable(gateway, port))
                 {
-                    AppendLog($"Телефон теперь отвечает по {gateway} (было {_phoneHost})");
+                    AppendLog($"Телефон доступен по адресу {gateway} (ранее {_phoneHost}).");
                     _phoneHost = gateway;
                     ApplyEnvironmentProxyIfOwned(gateway, port);
                     LinkLostAfterRecovery();
@@ -524,7 +524,7 @@ internal static class ProxySession
 
                         if (found is not null && IsReachable(found, port))
                         {
-                            AppendLog($"Телефон найден в сети: {found}");
+                            AppendLog($"Телефон обнаружен в сети: {found}");
                             _phoneHost = found;
                             ApplyEnvironmentProxyIfOwned(found, port);
                             LinkLostAfterRecovery();
@@ -533,7 +533,7 @@ internal static class ProxySession
                     }
                     catch (Exception ex)
                     {
-                        AppendLog($"Скан подсети не удался: {ex.Message}");
+                        AppendLog($"Не удалось выполнить сканирование подсети: {ex.Message}");
                     }
                 }
 
@@ -541,11 +541,11 @@ internal static class ProxySession
                     await Task.Delay(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
             }
 
-            AppendLog("Связь не вернулась — проверьте точку доступа и приложение на телефоне");
+            AppendLog("Связь не восстановлена. Проверьте точку доступа и приложение на телефоне.");
         }
         catch (Exception ex)
         {
-            AppendLog($"Переподключение не удалось: {ex.Message}");
+            AppendLog($"Не удалось выполнить переподключение: {ex.Message}");
         }
         finally
         {
@@ -557,7 +557,7 @@ internal static class ProxySession
     {
         LinkLost = false;
         ResumeAfterLink();
-        AppendLog("Соединение восстановлено");
+        AppendLog("Соединение восстановлено.");
         RaiseChanged();
     }
 
@@ -616,7 +616,7 @@ internal static class ProxySession
         RestoreEnvironmentProxy();
         RestoreTtl();
 
-        AppendLog("Отключено: настройки Windows восстановлены");
+        AppendLog("Отключено. Параметры Windows восстановлены.");
         RaiseChanged();
         return Task.CompletedTask;
     }
@@ -663,12 +663,12 @@ internal static class ProxySession
             else if (WindowsProxy.IsEnabled || WindowsProxy.PacEnabled)
             {
                 // Чужой прокси (корпоративный, VPN) не трогаем — сброс чинит только наши следы.
-                actions.Add("системный прокси Windows не наш — оставлен без изменений");
+                actions.Add("системный прокси Windows не принадлежит приложению и оставлен без изменений");
             }
         }
         catch (Exception ex)
         {
-            actions.Add($"системный прокси: не удалось ({ex.Message})");
+            actions.Add($"системный прокси: ошибка ({ex.Message})");
         }
 
         // 3. Переменные окружения — принудительно, независимо от того, кто их ставил в этом запуске.
@@ -679,17 +679,17 @@ internal static class ProxySession
             Interlocked.Exchange(ref _envSuspended, 0);
             if (removed > 0)
             {
-                actions.Add($"переменные прокси возвращены в прежнее состояние ({removed} наших удалено)");
+                actions.Add($"переменные прокси восстановлены (удалено записей: {removed})");
 
                 // OpenCode стучался в мёртвый прокси — завершаем сессию,
                 // следующий запуск прочитает чистое окружение.
-                if (OpencodeSession.TerminateIfRunning("сброс сети"))
-                    actions.Add("сессия OpenCode закрыта");
+                if (OpencodeSession.TerminateIfRunning("сброс сетевых параметров"))
+                    actions.Add("сеанс OpenCode завершён");
             }
         }
         catch (Exception ex)
         {
-            actions.Add($"переменные прокси: не удалось ({ex.Message})");
+            actions.Add($"переменные прокси: ошибка ({ex.Message})");
         }
 
         // 4. TTL обратно в 128, если меняли мы.
@@ -698,7 +698,7 @@ internal static class ProxySession
             try
             {
                 if (WindowsTtlProtector.RestoreDefaultTtl())
-                    actions.Add("TTL восстановлен (128)");
+                    actions.Add("TTL восстановлен до 128.");
             }
             catch
             {
@@ -718,20 +718,20 @@ internal static class ProxySession
             };
             using var proc = System.Diagnostics.Process.Start(psi);
             proc?.WaitForExit(5000);
-            actions.Add("DNS-кэш очищен");
+            actions.Add("кэш DNS очищен");
         }
         catch
         {
             // flushdns не критичен
         }
 
-        if (wasRunning) actions.Insert(0, "сессия остановлена");
+        if (wasRunning) actions.Insert(0, "сеанс остановлен");
 
         var report = actions.Count > 0
             ? string.Join("; ", actions)
-            : "нечего сбрасывать — сеть уже в стандартном состоянии";
+            : "сброс не требуется: сетевые параметры уже стандартные";
 
-        AppendLog($"Сброс сети: {report}");
+        AppendLog($"Сброс сетевых параметров: {report}");
         RaiseChanged();
 
         return report;
@@ -772,7 +772,7 @@ internal static class ProxySession
         }
         catch (Exception ex)
         {
-            AppendLog($"Не удалось выключить системный прокси: {ex.Message}");
+            AppendLog($"Не удалось отключить системный прокси: {ex.Message}");
         }
     }
 
@@ -784,11 +784,11 @@ internal static class ProxySession
         try
         {
             ProxyEnvironment.Restore();
-            AppendLog("Переменные HTTP_PROXY/HTTPS_PROXY восстановлены");
+            AppendLog("Переменные HTTP_PROXY и HTTPS_PROXY восстановлены.");
 
             // OpenCode работал через прокси телефона — теперь телефон не в канале,
             // завершаем сессию, чтобы следующий запуск пошёл напрямую (VPN/домашняя сеть).
-            OpencodeSession.TerminateIfRunning("прокси выключен");
+            OpencodeSession.TerminateIfRunning("прокси-сервер отключён");
         }
         catch (Exception ex)
         {
@@ -802,7 +802,7 @@ internal static class ProxySession
         if (Interlocked.Exchange(ref _ttlOwned, 0) == 1)
         {
             if (WindowsTtlProtector.RestoreDefaultTtl())
-                AppendLog("TTL восстановлен (128)");
+                AppendLog("TTL восстановлен до 128.");
         }
     }
 
