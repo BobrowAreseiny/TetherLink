@@ -491,3 +491,6 @@ $RECYCLE.BIN/
 /*.png
 /tools/*.png
 /icon_previews/
+
+# Local helper that installs a build into %LOCALAPPDATA% and restarts apps
+/install-latest.ps1
