@@ -4,6 +4,15 @@
 
 Телефон запускает SOCKS5/HTTP-прокси в сети точки доступа. Ноутбук подключается к нему и получает доступ в интернет через мобильную сеть телефона. Системный прокси Windows настраивается автоматически, поэтому браузеры, git, npm и docker работают без дополнительной настройки.
 
+## Скачать
+
+| Платформа | Файл |
+|-----------|------|
+| Android 8.0+ | [TetherLink-Android.apk](https://github.com/BobrowAreseiny/TetherLink/releases/latest/download/TetherLink-Android.apk) |
+| Windows 10/11 x64 | [TetherLink-Windows-x64.zip](https://github.com/BobrowAreseiny/TetherLink/releases/latest/download/TetherLink-Windows-x64.zip) |
+
+Все выпуски и контрольные суммы: [Releases](https://github.com/BobrowAreseiny/TetherLink/releases).
+
 ## Возможности
 
 - **Прокси-сервер на телефоне**: HTTP CONNECT и SOCKS5, включая UDP ASSOCIATE
@@ -28,20 +37,19 @@
 
 ### Android
 
-Скачайте APK из [Releases](../../releases) или соберите из исходников:
-
-```bash
-dotnet build ProxyBridge.Android -c Release
-adb install ProxyBridge.Android/bin/Release/net10.0-android/com.example.proxybridge-Signed.apk
-```
+1. Скачайте [TetherLink-Android.apk](https://github.com/BobrowAreseiny/TetherLink/releases/latest/download/TetherLink-Android.apk).
+2. Откройте файл на телефоне и разрешите установку из этого источника.
+3. Запустите TetherLink.
 
 Требования: Android 8.0+ (API 26).
 
 ### Windows
 
-Скачайте архив из [Releases](../../releases) и распакуйте в любое место. Запустите `ProxyBridge.Windows.exe`. Установка не требуется.
+1. Скачайте [TetherLink-Windows-x64.zip](https://github.com/BobrowAreseiny/TetherLink/releases/latest/download/TetherLink-Windows-x64.zip).
+2. Распакуйте архив целиком в любую папку.
+3. Запустите `TetherLink\ProxyBridge.Windows.exe`. Установка не требуется.
 
-Требования: Windows 10 19041+.
+Требования: Windows 10 19041+ (x64).
 
 ## Использование
 
@@ -115,7 +123,12 @@ dotnet build ProxyBridge.Android -c Release
 # Сборка Windows (self-contained)
 dotnet publish ProxyBridge.Windows -c Release -r win-x64 --self-contained
 # EXE: ProxyBridge.Windows/bin/Release/net10.0-windows10.0.19041.0/win-x64/ProxyBridge.Windows.exe
+
+# Упаковка обоих файлов для релиза в artifacts\release
+.\build.ps1
 ```
+
+Релизы на GitHub собираются автоматически в Actions по тегу `v*`.
 
 ### Структура репозитория
 
@@ -127,9 +140,11 @@ ProxyBridge/
 ├── tools/
 │   ├── CoreSmokeTest/         # Интеграционные тесты ядра
 │   └── ProbeTest/             # Проверка работоспособности прокси
-└── artifacts/                 # Готовые сборки
-    ├── android-release/
-    └── win-release-new/
+└── artifacts/                 # Локальная сборка, в git не входит
+    └── release/
+        ├── TetherLink-Android.apk
+        ├── TetherLink-Windows-x64.zip
+        └── SHA256SUMS.txt
 ```
 
 ## Лицензия

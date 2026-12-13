@@ -1,4 +1,4 @@
-name: Build Release
+name: Build and Release
 
 on:
   push:
@@ -20,29 +20,47 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Install MAUI Android workload
-        run: dotnet workload install maui-android
-
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: 'microsoft'
           java-version: '21'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Install MAUI Android workload
+        run: dotnet workload install maui-android
 
-      - name: Install Android platform 36
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Install Android SDK 36
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "sdkmanager not found" >&2
+            exit 1
+          fi
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Build Android APK
         run: dotnet build ProxyBridge.Android -c Release -f net10.0-android
+
+      - name: Prepare APK
+        run: |
+          mkdir -p release
+          cp ProxyBridge.Android/bin/Release/net10.0-android/*-Signed.apk release/TetherLink-Android.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: android-apk
-          path: ProxyBridge.Android/bin/Release/net10.0-android/*.apk
+          path: release/TetherLink-Android.apk
+          if-no-files-found: error
 
   build-windows:
     runs-on: windows-latest
@@ -58,19 +76,22 @@ jobs:
         run: dotnet workload install maui-windows
 
       - name: Build Windows
-        run: |
-          dotnet publish ProxyBridge.Windows -c Release -r win-x64 --self-contained -p:PublishReadyToRun=false
+        run: dotnet publish ProxyBridge.Windows -c Release -r win-x64 --self-contained -p:PublishReadyToRun=false -o publish
 
-      - name: Create ZIP
+      - name: Package Windows ZIP
+        shell: pwsh
         run: |
-          $zipPath = "TetherLink-Windows.zip"
-          Compress-Archive -Path "ProxyBridge.Windows\bin\Release\net10.0-windows10.0.19041.0\win-x64\*" -DestinationPath $zipPath
+          New-Item -ItemType Directory -Force staging/TetherLink | Out-Null
+          Copy-Item -Path 'publish/*' -Destination 'staging/TetherLink' -Recurse
+          New-Item -ItemType Directory -Force release | Out-Null
+          Compress-Archive -Path 'staging/TetherLink' -DestinationPath 'release/TetherLink-Windows-x64.zip' -Force
 
       - name: Upload ZIP
         uses: actions/upload-artifact@v4
         with:
           name: windows-zip
-          path: TetherLink-Windows.zip
+          path: release/TetherLink-Windows-x64.zip
+          if-no-files-found: error
 
   release:
     needs: [build-android, build-windows]
@@ -84,10 +105,40 @@ jobs:
         with:
           path: artifacts
 
-      - name: Create Release
+      - name: Create checksums
+        run: |
+          ( cd artifacts/android-apk && sha256sum TetherLink-Android.apk ) > artifacts/SHA256SUMS.txt
+          ( cd artifacts/windows-zip && sha256sum TetherLink-Windows-x64.zip ) >> artifacts/SHA256SUMS.txt
+
+      - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
+          name: TetherLink ${{ github.ref_name }}
+          fail_on_unmatched_files: true
+          body: |
+            ## Скачать
+
+            - **Android 8.0+:** `TetherLink-Android.apk`
+            - **Windows 10/11 x64:** `TetherLink-Windows-x64.zip`
+
+            ### Android
+
+            1. Скачайте APK и откройте его на телефоне.
+            2. Разрешите установку из этого источника.
+            3. Включите точку доступа Wi-Fi.
+            4. Откройте TetherLink и нажмите центральное кольцо.
+
+            ### Windows
+
+            1. Скачайте ZIP и распакуйте его целиком.
+            2. Запустите `TetherLink\ProxyBridge.Windows.exe`.
+            3. Подключите ноутбук к точке доступа телефона.
+            4. Нажмите центральное кольцо.
+
+            Контрольные суммы — в `SHA256SUMS.txt`.
           files: |
-            artifacts/android-apk/*.apk
-            artifacts/windows-zip/*.zip
+            artifacts/android-apk/TetherLink-Android.apk
+            artifacts/windows-zip/TetherLink-Windows-x64.zip
+            artifacts/SHA256SUMS.txt
           generate_release_notes: true
+          make_latest: true
