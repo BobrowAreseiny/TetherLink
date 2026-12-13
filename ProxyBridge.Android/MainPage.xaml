@@ -75,7 +75,7 @@
                     <VerticalStackLayout Spacing="10">
                         <Label Text="ТРАФИК" Style="{StaticResource PbCaption}" />
 
-                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
                             <Label Text="Скорость" Style="{StaticResource PbSubtitle}" VerticalOptions="Center" />
                             <HorizontalStackLayout Grid.Column="1" Spacing="14" HorizontalOptions="End">
                                 <Label Text="{Binding SpeedDown}" Style="{StaticResource PbValue}" />
@@ -88,12 +88,16 @@
                                 <Label Text="{Binding TrafficUp}" Style="{StaticResource PbValue}" />
                             </HorizontalStackLayout>
 
-                            <Label Grid.Row="2" Text="Соединения" Style="{StaticResource PbSubtitle}" VerticalOptions="Center" />
-                            <Label Grid.Row="2" Grid.Column="1" Text="{Binding ActiveConnections}"
+                            <Label Grid.Row="2" Text="Устройства" Style="{StaticResource PbSubtitle}" VerticalOptions="Center" />
+                            <Label Grid.Row="2" Grid.Column="1" Text="{Binding ActiveDevices}"
+                                   Style="{StaticResource PbValue}" HorizontalTextAlignment="End" />
+
+                            <Label Grid.Row="3" Text="Соединения" Style="{StaticResource PbSubtitle}" VerticalOptions="Center" />
+                            <Label Grid.Row="3" Grid.Column="1" Text="{Binding ActiveConnections}"
                                    Style="{StaticResource PbValue}" HorizontalTextAlignment="End" />
                         </Grid>
 
-                        <Label Text="↓ входящий · ↑ исходящий. Счётчики обнуляются при перезапуске прокси."
+                        <Label Text="Устройства — уникальные IP в точке доступа. ↓ входящий · ↑ исходящий. Счётчики обнуляются при перезапуске прокси."
                                Style="{StaticResource PbSubtitle}" FontSize="11" />
                     </VerticalStackLayout>
                 </Border>

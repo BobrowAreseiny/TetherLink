@@ -30,6 +30,7 @@ public sealed class ProxyForegroundService : Service
     private static TrafficStats? _stats;
     private static string? _advertisedHost;
     private static string _lastError = string.Empty;
+    private static volatile bool _hotspotLost;
     private static readonly List<string> _log = [];
     private static readonly object _logSync = new();
 
@@ -60,6 +61,9 @@ public sealed class ProxyForegroundService : Service
     {
         lock (_logSync) _lastError = string.Empty;
     }
+
+    /// <summary>Точка доступа пропала, но прокси-сервер продолжает ждать её возвращения.</summary>
+    public static bool HotspotLost => _hotspotLost;
 
     /// <summary>Счётчики трафика.</summary>
     public static TrafficStats.StatsSnapshot Stats => _stats?.Snapshot() ?? default;
@@ -170,6 +174,7 @@ public sealed class ProxyForegroundService : Service
             _server = server;
             _stats = stats;
             _advertisedHost = hotspotIp.ToString();
+            _hotspotLost = false;
 
             Log($"Сервер запущен: 0.0.0.0:{server.Port}");
             Log($"Ноутбук подключается к {AdvertisedHost}:{server.Port}");
@@ -235,7 +240,9 @@ public sealed class ProxyForegroundService : Service
         var builder = new NotificationCompat.Builder(this, ChannelId)!;
         builder.SetContentTitle("TetherLink");
         var host = _advertisedHost ?? "0.0.0.0";
-        builder.SetContentText($"Прокси: {host}:{port}");
+        builder.SetContentText(_hotspotLost
+            ? "Точка доступа пропала — жду включения"
+            : $"Прокси: {host}:{port}");
         builder.SetSmallIcon(global::Android.Resource.Drawable.IcDialogInfo);
         builder.SetContentIntent(openPending);
         builder.SetOngoing(true);
@@ -275,10 +282,32 @@ public sealed class ProxyForegroundService : Service
         try
         {
             var current = HotspotIpResolver.ResolveAdvertisedAddress(this);
-            if (current is null) return;
+            if (current is null)
+            {
+                if (!_hotspotLost)
+                {
+                    _hotspotLost = true;
+                    Log("Точка доступа пропала — прокси ждёт её включения");
+                    UpdateNotification(server.Port);
+                }
+
+                return;
+            }
+
+            var wasLost = _hotspotLost;
+            if (wasLost)
+            {
+                _hotspotLost = false;
+                Log("Точка доступа снова доступна");
+            }
 
             var text = current.ToString();
-            if (string.Equals(_advertisedHost, text, StringComparison.Ordinal)) return;
+            if (string.Equals(_advertisedHost, text, StringComparison.Ordinal))
+            {
+                // Адрес тот же, но уведомление могло остаться с текстом «пропала».
+                if (wasLost) UpdateNotification(server.Port);
+                return;
+            }
 
             _advertisedHost = text;
             server.UpdateAdvertisedHost(current);
@@ -380,6 +409,7 @@ public sealed class ProxyForegroundService : Service
 
         _stats = null;
         _advertisedHost = null;
+        _hotspotLost = false;
 
         ReleaseWakeLock();
         Log("Сервер остановлен, порт освобождён");

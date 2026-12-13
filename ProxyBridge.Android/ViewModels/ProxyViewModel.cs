@@ -50,6 +50,9 @@ public partial class ProxyViewModel : ObservableObject
     private string _activeConnections = "0";
 
     [ObservableProperty]
+    private string _activeDevices = "0 / 0";
+
+    [ObservableProperty]
     private string _logText = string.Empty;
 
     // Кольцо: текст и цвет внутри зависят только от состояния сервера.
@@ -310,12 +313,21 @@ public partial class ProxyViewModel : ObservableObject
             var recentFailure = !IsRunning && _lastFailed && _lastMessage is not null &&
                                 DateTime.UtcNow - _lastAt < TimeSpan.FromSeconds(25);
 
-            IsWarning = recentFailure;
+            var hotspotLost = IsRunning && ProxyForegroundService.HotspotLost;
+
+            IsWarning = IsRunning ? hotspotLost : recentFailure;
 
             if (IsRunning)
             {
-                DetailText = $"Ноутбук подключается к {ProxyForegroundService.AdvertisedHost}:{port}";
-                Remember(true, DetailText);
+                if (hotspotLost)
+                {
+                    DetailText = "Точка доступа пропала — включите её, прокси продолжит работать";
+                }
+                else
+                {
+                    DetailText = $"Устройства подключаются к {ProxyForegroundService.AdvertisedHost}:{port}";
+                    Remember(true, DetailText);
+                }
             }
             else if (recentFailure)
             {
@@ -354,11 +366,16 @@ public partial class ProxyViewModel : ObservableObject
             TrafficUp = $"↑ {FormatBytes(stats.BytesUp)}";
             TrafficDown = $"↓ {FormatBytes(stats.BytesDown)}";
             ActiveConnections = $"{stats.ActiveConnections} / {stats.TotalConnections}";
+            ActiveDevices = $"{stats.ActiveClients} / {stats.TotalClients}";
 
             LogText = ProxyForegroundService.LogText;
 
-            PowerText = IsRunning ? "Включено" : IsBusy ? "Проверяю" : "Выключено";
-            PowerSubText = IsRunning ? $"порт {port}" : IsBusy ? "жду телефон…" : "нажмите, чтобы включить";
+            PowerText = IsRunning
+                ? hotspotLost ? "Нет точки" : "Включено"
+                : IsBusy ? "Проверяю" : "Выключено";
+            PowerSubText = IsRunning
+                ? hotspotLost ? "включите точку доступа" : $"порт {port}"
+                : IsBusy ? "жду телефон…" : "нажмите, чтобы включить";
 
             OnPropertyChanged(nameof(ClientAddress));
         }
