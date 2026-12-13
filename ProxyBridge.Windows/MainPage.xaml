@@ -118,7 +118,7 @@
                         <Grid ColumnDefinitions="*,170" ColumnSpacing="12">
                             <VerticalStackLayout Spacing="2" VerticalOptions="Center">
                                 <Label Text="IP телефона в сети" Style="{StaticResource PbValue}" />
-                                <Label Text="находится сам по шлюзу Wi-Fi" Style="{StaticResource PbSubtitle}" />
+                                <Label Text="найдётся сам, даже если это другой телефон" Style="{StaticResource PbSubtitle}" />
                             </VerticalStackLayout>
                             <Border Grid.Column="1" Style="{StaticResource PbField}">
                                 <Entry Text="{Binding PhoneIp}" Keyboard="Numeric"
