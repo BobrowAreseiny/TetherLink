@@ -36,7 +36,7 @@ public partial class ProxyViewModel : ObservableObject
     private bool _setEnvironmentProxy = true;
 
     [ObservableProperty]
-    private bool _closeOpencodeSession = true;
+    private bool _closeOpencodeSession = OpencodeSession.Enabled;
 
     [ObservableProperty]
     private bool _autoReconnect = true;

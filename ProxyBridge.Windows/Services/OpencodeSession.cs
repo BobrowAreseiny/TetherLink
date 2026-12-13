@@ -15,8 +15,14 @@ namespace ProxyBridge.Windows.Services;
 /// </summary>
 internal static class OpencodeSession
 {
-    /// <summary>Включено ли автоматическое завершение сессии (переключатель в настройках).</summary>
-    public static bool Enabled { get; set; } = true;
+    /// <summary>
+    /// Включено ли автоматическое завершение сессии (переключатель в настройках).
+    /// Переменная окружения PROXYBRIDGE_NO_KILL_OPENCODE=1 полностью запрещает
+    /// закрывать OpenCode — удобно при отладке самого приложения из OpenCode.
+    /// </summary>
+    public static bool Enabled { get; set; } =
+        !string.Equals(Environment.GetEnvironmentVariable("PROXYBRIDGE_NO_KILL_OPENCODE"), "1",
+            StringComparison.OrdinalIgnoreCase);
 
     private static readonly string[] ProcessNames =
     [

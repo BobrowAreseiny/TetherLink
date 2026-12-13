@@ -105,20 +105,34 @@ internal static class ProxySession
             // На каждой попытке узнаём актуальный адрес телефона заново: подсеть могла смениться.
             AddCandidate(GatewayProbe.DetectPhoneAddress());
 
-            host = candidates.Count > 0 ? candidates[0] : string.Empty;
+            if (candidates.Count == 0)
+                lastMessage = "Не найден IP телефона — подключитесь к его точке доступа";
 
-            if (!string.IsNullOrWhiteSpace(host))
+            // Проверяем ВСЕ известные адреса, а не только первый. Раньше здесь
+            // брался candidates[0], и если в поле оставался заводской 192.168.43.1,
+            // рабочий адрес шлюза (10.x.x.x у Samsung) даже не проверялся —
+            // приходилось вручную стирать поле. Теперь перебираем кандидатов.
+            var testedThisRound = new List<string>();
+            foreach (var candidate in candidates.ToArray())
             {
+                if (string.IsNullOrWhiteSpace(candidate) || testedThisRound.Contains(candidate))
+                    continue;
+
+                testedThisRound.Add(candidate);
+
+                if (DateTime.UtcNow >= deadline) break;
+
                 try
                 {
                     var (ok, message) = await ProxyProbe
-                        .CheckEndToEndAsync(host, port, ct)
+                        .CheckEndToEndAsync(candidate, port, ct)
                         .ConfigureAwait(false);
 
                     lastMessage = message;
 
                     if (ok)
                     {
+                        host = candidate;
                         ready = true;
                         break;
                     }
@@ -129,10 +143,8 @@ internal static class ProxySession
                     return (false, "Подключение отменено");
                 }
             }
-            else
-            {
-                lastMessage = "Не найден IP телефона — подключитесь к его точке доступа";
-            }
+
+            if (ready) break;
 
             // Шлюз может указывать не туда (ноутбук ещё переподключается к сети телефона),
             // а адрес телефона — уже новый. Тогда ищем прокси перебором по подсети.
@@ -143,12 +155,11 @@ internal static class ProxySession
                 try
                 {
                     var found = await GatewayProbe.ScanSubnetForProxyAsync(port, ct).ConfigureAwait(false);
-                    if (found is not null && !string.Equals(found, host, StringComparison.OrdinalIgnoreCase))
+                    if (found is not null && !candidates.Contains(found, StringComparer.OrdinalIgnoreCase))
                     {
-                        AppendLog($"Телефон найден в сети: {found} (вместо {host})");
+                        AppendLog($"Телефон найден в сети: {found}");
                         candidates.Clear();
                         AddCandidate(found);
-                        host = found;
                     }
                 }
                 catch (OperationCanceledException)
@@ -201,8 +212,8 @@ internal static class ProxySession
             {
                 var server = ProxyFormat.BuildServerString(host, port);
                 WindowsProxy.Enable(server);
-                WindowsProxy.SaveOwned(server, null);
                 Interlocked.Exchange(ref _proxyOwned, 1);
+                WindowsProxy.SaveOwned(server, null);
                 AppendLog($"Системный прокси Windows включён на {host}:{port}");
 
                 // Активируем защиту от обнаружения оператором (TTL = 65)
@@ -270,7 +281,17 @@ internal static class ProxySession
     {
         try
         {
-            if (!WindowsProxy.IsOursActive()) return;
+            if (!WindowsProxy.IsOursActive())
+            {
+                // Прокси не наш, но могла остаться резервная копия от прошлой
+                // аварийной сессии. Возвращаем настройки, которые были до нас.
+                if (WindowsProxy.HasSavedPrevious)
+                {
+                    WindowsProxy.RestorePrevious();
+                    AppendLog("Восстановлены настройки системного прокси от прошлого запуска");
+                }
+                return;
+            }
 
             var host = WindowsProxy.ServerHost;
             var port = WindowsProxy.ServerPort;
@@ -302,10 +323,10 @@ internal static class ProxySession
                 return;
             }
 
-            // Прокси не отвечает — убираем зависший реестр.
-            WindowsProxy.Disable();
-            WindowsProxy.ClearOwned();
-            AppendLog($"Найден «висящий» прокси от прошлого запуска ({host}:{port}) — выключен");
+            // Прокси не отвечает — возвращаем настройки, которые были до нас
+            // (или просто выключаем, если прежних не было).
+            WindowsProxy.RestorePrevious();
+            AppendLog($"Найден «висящий» прокси от прошлого запуска ({host}:{port}) — настройки восстановлены");
         }
         catch (Exception ex)
         {
@@ -396,7 +417,7 @@ internal static class ProxySession
             var removed = ProxyEnvironment.ForceClear($"http://{_phoneHost}:{_port}");
             Interlocked.Exchange(ref _envSuspended, 1);
             if (removed > 0)
-                AppendLog($"Переменные прокси удалены ({removed} шт.): телефон недоступен — opencode и git не будут стучаться в пустоту");
+                AppendLog($"Переменные прокси возвращены в прежнее состояние: телефон недоступен — opencode и git не будут стучаться в пустоту");
 
             // 2. Системный прокси Windows — только если включали его мы.
             if (_systemProxyWanted)
@@ -404,9 +425,8 @@ internal static class ProxySession
                 var owned = Interlocked.Exchange(ref _proxyOwned, 0) == 1;
                 if (owned || WindowsProxy.IsOursActive())
                 {
-                    WindowsProxy.Disable();
-                    WindowsProxy.ClearOwned();
-                    AppendLog("Телефон вне сети — системный прокси Windows временно выключен, интернет идёт напрямую");
+                    WindowsProxy.RestorePrevious();
+                    AppendLog("Телефон вне сети — системный прокси Windows возвращён в прежнее состояние");
                 }
             }
 
@@ -434,8 +454,8 @@ internal static class ProxySession
             {
                 var server = ProxyFormat.BuildServerString(_phoneHost, _port);
                 WindowsProxy.Enable(server);
-                WindowsProxy.SaveOwned(server, null);
                 Interlocked.Exchange(ref _proxyOwned, 1);
+                WindowsProxy.SaveOwned(server, null);
                 AppendLog($"Системный прокси Windows снова включён на {_phoneHost}:{_port}");
             }
 
@@ -605,10 +625,11 @@ internal static class ProxySession
     /// «Красная кнопка» — полный сброс сети к стандартному состоянию. Для случаев,
     /// когда после раздачи интернета «всё сломалось» и непонятно, что крутить:
     ///
-    ///   • выключает системный прокси WinINET (даже если включал не мы, но адрес наш/локальный);
+    ///   • возвращает системный прокси WinINET в состояние до подключения
+    ///     (даже если включал не мы, но адрес наш/локальный);
     ///   • убирает PAC-автонастройку, если её ставили мы;
-    ///   • принудительно стирает переменные HTTP_PROXY/HTTPS_PROXY из HKCU\Environment —
-    ///     в том числе оставшиеся от прошлой сессии (после taskkill или перезагрузки);
+    ///   • возвращает переменные HTTP_PROXY/HTTPS_PROXY из HKCU\Environment
+    ///     в состояние до подключения — в том числе после taskkill или перезагрузки;
     ///   • сбрасывает содержимое DNS-кэша (ipconfig /flushdns) — иначе браузеры ещё
     ///     долго ходят по старым адресам;
     ///   • останавливает сессию и watchdog, если они работали.
@@ -634,11 +655,15 @@ internal static class ProxySession
         // 2. Системный прокси WinINET.
         try
         {
-            if (WindowsProxy.IsEnabled || WindowsProxy.PacEnabled)
+            if (WindowsProxy.HasSavedPrevious || WindowsProxy.IsOursActive() || WindowsProxy.LooksLikeOurs)
             {
-                WindowsProxy.Disable();
-                WindowsProxy.ClearOwned();
-                actions.Add("системный прокси Windows выключен");
+                WindowsProxy.RestorePrevious();
+                actions.Add("системный прокси Windows возвращён в состояние до подключения");
+            }
+            else if (WindowsProxy.IsEnabled || WindowsProxy.PacEnabled)
+            {
+                // Чужой прокси (корпоративный, VPN) не трогаем — сброс чинит только наши следы.
+                actions.Add("системный прокси Windows не наш — оставлен без изменений");
             }
         }
         catch (Exception ex)
@@ -654,7 +679,7 @@ internal static class ProxySession
             Interlocked.Exchange(ref _envSuspended, 0);
             if (removed > 0)
             {
-                actions.Add($"переменные прокси удалены ({removed} шт.)");
+                actions.Add($"переменные прокси возвращены в прежнее состояние ({removed} наших удалено)");
 
                 // OpenCode стучался в мёртвый прокси — завершаем сессию,
                 // следующий запуск прочитает чистое окружение.
@@ -741,9 +766,8 @@ internal static class ProxySession
             var owned = Interlocked.Exchange(ref _proxyOwned, 0) == 1;
             if (owned || WindowsProxy.IsOursActive())
             {
-                WindowsProxy.Disable();
-                WindowsProxy.ClearOwned();
-                AppendLog("Системный прокси Windows выключен");
+                WindowsProxy.RestorePrevious();
+                AppendLog("Системный прокси Windows возвращён в прежнее состояние");
             }
         }
         catch (Exception ex)

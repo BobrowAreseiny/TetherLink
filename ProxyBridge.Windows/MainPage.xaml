@@ -157,8 +157,9 @@
                             <Button Grid.Column="2" Text="Сброс сети" Command="{Binding ResetNetworkCommand}"
                                     Style="{StaticResource PbDangerButton}" FontSize="13" HeightRequest="40" Padding="0" />
                         </Grid>
-                        <Label Text="«Сброс сети» выключает системный прокси, убирает переменные окружения
-                               (для opencode/git) и чистит DNS-кэш. После сброса запустите opencode заново."
+                        <Label Text="«Сброс сети» возвращает системный прокси и переменные окружения
+                               (для opencode/git) в состояние до подключения, не трогает чужой прокси
+                               и чистит DNS-кэш. После сброса запустите opencode заново."
                                Style="{StaticResource PbSubtitle}" FontSize="11" />
                     </VerticalStackLayout>
                 </Border>
