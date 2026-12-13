@@ -11,6 +11,67 @@ void Check(string name, bool ok, string? detail = null)
     if (!ok) failures.Add(name);
 }
 
+// Клиент для теста нескольких устройств: SOCKS5 → локальный эхо-сервер.
+// localIp позволяет сделать вид, что подключились разные физические устройства.
+async Task SocksEchoAsync(
+    string localIp, int proxyPort, int echoPort, string payload,
+    TaskCompletionSource ready, Task release)
+{
+    try
+    {
+        using var client = new TcpClient(new IPEndPoint(IPAddress.Parse(localIp), 0));
+        await client.ConnectAsync(IPAddress.Loopback, proxyPort);
+        await using var stream = client.GetStream();
+
+        await stream.WriteAsync(new byte[] { 0x05, 0x01, 0x00 });
+        await stream.FlushAsync();
+
+        var greeting = new byte[2];
+        await stream.ReadExactlyAsync(greeting);
+        if (greeting[0] != 0x05 || greeting[1] != 0x00)
+            throw new InvalidOperationException($"SOCKS5 greeting: {greeting[0]:X2} {greeting[1]:X2}");
+
+        var request = new byte[10];
+        request[0] = 0x05;
+        request[1] = 0x01;
+        request[2] = 0x00;
+        request[3] = 0x01;
+        request[4] = 127;
+        request[5] = 0;
+        request[6] = 0;
+        request[7] = 1;
+        request[8] = (byte)(echoPort >> 8);
+        request[9] = (byte)(echoPort & 0xFF);
+
+        await stream.WriteAsync(request);
+        await stream.FlushAsync();
+
+        var reply = new byte[10];
+        await stream.ReadExactlyAsync(reply);
+        if (reply[0] != 0x05 || reply[1] != 0x00)
+            throw new InvalidOperationException($"SOCKS5 CONNECT: {reply[1]:X2}");
+
+        var data = Encoding.ASCII.GetBytes(payload);
+        await stream.WriteAsync(data);
+        await stream.FlushAsync();
+
+        var echoed = new byte[data.Length];
+        await stream.ReadExactlyAsync(echoed);
+        if (!echoed.AsSpan().SequenceEqual(data))
+            throw new InvalidOperationException("эхо не совпало");
+
+        ready.TrySetResult();
+
+        // Держим соединение открытым, пока тест снимает счётчики.
+        await release;
+    }
+    catch (Exception ex)
+    {
+        ready.TrySetException(ex);
+        throw;
+    }
+}
+
 // ---------- 1. PAC-файл отдаётся по HTTP ----------
 var stats = new TrafficStats();
 var auth = new BasicAuthValidator("user", "pass");
@@ -321,6 +382,117 @@ using (var control = new TcpClient())
 
 udpServer.Stop();
 await udpServer.DisposeAsync();
+
+// ---------- 13. Несколько устройств на одной точке доступа ----------
+// Один телефон обслуживает несколько ноутбуков: у каждого свой IP, но прокси один.
+var multiStats = new TrafficStats();
+var multiServer = new ProxyServer(IPAddress.Loopback, 19083, new ProxyServerOptions
+{
+    AdvertisedHost = IPAddress.Loopback,
+    EnablePac = false,
+    Port = 19083,
+    Stats = multiStats,
+});
+multiServer.Start();
+
+// Локальный эхо-сервер заменяет внешний сайт: тест не зависит от интернета.
+var echoListener = new TcpListener(IPAddress.Loopback, 19091);
+echoListener.Start();
+var echoCts = new CancellationTokenSource();
+var echoLoop = Task.Run(async () =>
+{
+    while (!echoCts.IsCancellationRequested)
+    {
+        TcpClient echoClient;
+        try
+        {
+            echoClient = await echoListener.AcceptTcpClientAsync(echoCts.Token);
+        }
+        catch (OperationCanceledException) { break; }
+        catch (ObjectDisposedException) { break; }
+        catch (SocketException) { break; }
+
+        _ = Task.Run(async () =>
+        {
+            using (echoClient)
+            {
+                try
+                {
+                    var echoStream = echoClient.GetStream();
+                    var buffer = new byte[4096];
+                    while (true)
+                    {
+                        var n = await echoStream.ReadAsync(buffer, echoCts.Token);
+                        if (n == 0) break;
+                        await echoStream.WriteAsync(buffer.AsMemory(0, n), echoCts.Token);
+                    }
+                }
+                catch
+                {
+                    // соединение закрылось — это нормально
+                }
+            }
+        });
+    }
+});
+await Task.Delay(200);
+
+var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+var ready = new Task[4];
+var clients = new List<Task>();
+var clientIps = new[] { "127.0.0.2", "127.0.0.3", "127.0.0.4", "127.0.0.4" };
+
+for (var i = 0; i < clientIps.Length; i++)
+{
+    var readySignal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    ready[i] = readySignal.Task;
+    clients.Add(SocksEchoAsync(
+        clientIps[i], 19083, 19091, $"client-{i}-payload", readySignal, release.Task));
+}
+
+try
+{
+    await Task.WhenAll(ready);
+    await Task.Delay(200);
+
+    var multi = multiStats.Snapshot();
+    Check("Multi: три устройства активны", multi.ActiveClients == 3, $"clients={multi.ActiveClients}");
+    Check("Multi: четыре соединения активны", multi.ActiveConnections == 4,
+        $"connections={multi.ActiveConnections}");
+    Check("Multi: два соединения одного IP — одно устройство", multi.TotalClients == 3,
+        $"total={multi.TotalClients}");
+}
+finally
+{
+    release.TrySetResult();
+}
+
+try
+{
+    await Task.WhenAll(clients);
+    Check("Multi: все клиенты получили эхо", true);
+}
+catch (Exception ex)
+{
+    Check("Multi: все клиенты получили эхо", false, ex.Message);
+}
+
+// Relay даёт второй стороне до 2 секунд на хвост, поэтому статистика
+// обновляется чуть позже фактического закрытия клиентских сокетов.
+await Task.Delay(2600);
+var multiAfter = multiStats.Snapshot();
+Check("Multi: после отключения активных устройств нет", multiAfter.ActiveClients == 0,
+    $"clients={multiAfter.ActiveClients}");
+Check("Multi: общее число устройств сохранилось", multiAfter.TotalClients == 3,
+    $"total={multiAfter.TotalClients}");
+Check("Multi: активных соединений не осталось", multiAfter.ActiveConnections == 0,
+    $"connections={multiAfter.ActiveConnections}");
+
+echoCts.Cancel();
+echoListener.Stop();
+try { await echoLoop.WaitAsync(TimeSpan.FromSeconds(2)); } catch { }
+multiServer.Stop();
+await multiServer.DisposeAsync();
 
 // ---------- 7. Счётчики трафика ----------
 var snapshot = stats.Snapshot();
