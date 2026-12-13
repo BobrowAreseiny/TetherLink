@@ -8,8 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
-    <!-- Исходники ядра компилируем прямо здесь: отдельная ProxyBridge.Core.dll
-         на этой машине блокируется антивирусом при загрузке. -->
+    <!-- Compile Core sources directly: the test exercises the same internal
+         handlers without depending on a prebuilt ProxyBridge.Core.dll. -->
     <Compile Include="..\..\ProxyBridge.Core\**\*.cs" Exclude="..\..\ProxyBridge.Core\bin\**;..\..\ProxyBridge.Core\obj\**" />
   </ItemGroup>
 </Project>

@@ -20,7 +20,7 @@ public sealed class ProxyServer : IAsyncDisposable
     private long _lastId;
 
     /// <summary>Адрес, который клиенты видят в PAC (для hotspot это IP точки доступа).</summary>
-    private readonly IPAddress _advertisedHost;
+    private volatile IPAddress _advertisedHost;
     private readonly bool _enablePac;
 
     public ProxyServer(IPAddress bind, int port, IAuthValidator? auth = null, IStatsSink? stats = null, Action<string>? log = null)
@@ -49,6 +49,17 @@ public sealed class ProxyServer : IAsyncDisposable
     public string PacUrl => _advertisedHost.Equals(System.Net.IPAddress.Any)
         ? string.Empty
         : $"http://{FormatHost(_advertisedHost)}:{Port}/proxy.pac";
+
+    /// <summary>
+    /// Обновляет адрес, который сервер отдаёт в PAC. Нужен, когда телефон
+    /// перезапустил точку доступа и получил новый IP: перезапускать listener
+    /// ради этого нельзя, иначе оборвутся активные соединения.
+    /// </summary>
+    public void UpdateAdvertisedHost(IPAddress address)
+    {
+        if (address is null || address.Equals(IPAddress.Any)) return;
+        _advertisedHost = address;
+    }
 
     private static string FormatHost(IPAddress address)
         => address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? $"[{address}]" : address.ToString();

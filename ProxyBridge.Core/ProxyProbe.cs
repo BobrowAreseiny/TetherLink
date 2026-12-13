@@ -39,10 +39,14 @@ public static class ProxyProbe
             await stream.FlushAsync(timeout.Token).ConfigureAwait(false);
 
             var buffer = new byte[2];
-            var read = await stream.ReadAsync(buffer, timeout.Token).ConfigureAwait(false);
-            if (read >= 2 && buffer[0] == 0x05)
+            await stream.ReadExactlyAsync(buffer, timeout.Token).ConfigureAwait(false);
+            if (buffer[0] == 0x05)
                 return (true, $"Прокси на {ip}:{port} отвечает (SOCKS5)");
 
+            return (false, $"По адресу {ip}:{port} отвечает не прокси — проверьте порт.");
+        }
+        catch (EndOfStreamException)
+        {
             return (false, $"По адресу {ip}:{port} отвечает не прокси — проверьте порт.");
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -95,7 +99,8 @@ public static class ProxyProbe
             await stream.FlushAsync(timeout.Token).ConfigureAwait(false);
 
             var reply = new byte[2];
-            if (await stream.ReadAsync(reply, timeout.Token).ConfigureAwait(false) < 2 || reply[0] != 0x05)
+            await stream.ReadExactlyAsync(reply, timeout.Token).ConfigureAwait(false);
+            if (reply[0] != 0x05)
                 return (false, $"По адресу {ip}:{port} отвечает не прокси — проверьте порт.");
 
             if (reply[1] != 0x00)
@@ -119,7 +124,8 @@ public static class ProxyProbe
             await stream.FlushAsync(timeout.Token).ConfigureAwait(false);
 
             var answer = new byte[4];
-            if (await stream.ReadAsync(answer, timeout.Token).ConfigureAwait(false) < 4 || answer[0] != 0x05)
+            await stream.ReadExactlyAsync(answer, timeout.Token).ConfigureAwait(false);
+            if (answer[0] != 0x05)
                 return (false, $"Прокси {ip}:{port} не ответил на запрос соединения.");
 
             if (answer[1] == 0x00)
@@ -140,6 +146,10 @@ public static class ProxyProbe
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             return (false, $"Нет ответа от {ip}:{port} — телефон не в этой сети или прокси на нём не запущен.");
+        }
+        catch (EndOfStreamException)
+        {
+            return (false, $"Прокси {ip}:{port} закрыл соединение — проверьте, что на телефоне запущен прокси.");
         }
         catch (SocketException ex)
         {

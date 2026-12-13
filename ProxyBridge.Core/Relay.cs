@@ -18,17 +18,36 @@ internal static class Relay
     public static async Task PipeAsync(Stream a, Stream b, CancellationToken ct,
         CountingStream? counterA = null, CountingStream? counterB = null, Action? onProgress = null)
     {
-        var ab = PumpAsync(a, b, ct, onProgress);
-        var ba = PumpAsync(b, a, ct, onProgress);
+        // Отдельный CTS: когда одно направление закрылось, второму даём дописать
+        // хвост (2 секунды), после чего отменяем его — иначе «зависшая» половина
+        // туннеля остаётся жить после возврата из PipeAsync.
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+        var ab = PumpAsync(a, b, linked.Token, onProgress);
+        var ba = PumpAsync(b, a, linked.Token, onProgress);
 
         await Task.WhenAny(ab, ba).ConfigureAwait(false);
 
-        // даём второй стороне шанс дописать хвост, но не висим вечно
         try
         {
             await Task.WhenAll(ab, ba).WaitAsync(TimeSpan.FromSeconds(2), ct).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException or TimeoutException)
+        catch (TimeoutException)
+        {
+            try { linked.Cancel(); } catch { /* уже отменён */ }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException)
+        {
+            // штатное завершение туннеля
+        }
+
+        // Наблюдаем обе задачи: так исключения из отменённой половины не остаются
+        // необработанными и не всплывают позже как UnobservedTaskException.
+        try
+        {
+            await Task.WhenAll(ab, ba).ConfigureAwait(false);
+        }
+        catch
         {
             // штатное завершение туннеля
         }
@@ -79,17 +98,21 @@ internal static class Relay
 }
 
 /// <summary>Обёртка-счётчик (для IStatsSink), опционально используется хендлерами.</summary>
-internal sealed class CountingStream(Stream inner) : Stream
+internal sealed class CountingStream : Stream
 {
+    private readonly Stream _inner;
+
+    public CountingStream(Stream inner) => _inner = inner;
+
     /// <summary>Исходный поток (нужно, чтобы достать сокет и endpoint).</summary>
-    public Stream Inner { get; } = inner;
+    public Stream Inner => _inner;
 
     public long BytesRead { get; private set; }
     public long BytesWritten { get; private set; }
 
-    public override bool CanRead => inner.CanRead;
+    public override bool CanRead => _inner.CanRead;
     public override bool CanSeek => false;
-    public override bool CanWrite => inner.CanWrite;
+    public override bool CanWrite => _inner.CanWrite;
     public override long Length => throw new NotSupportedException();
     public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
 
@@ -98,14 +121,14 @@ internal sealed class CountingStream(Stream inner) : Stream
         // Важно: нельзя читать t.Result после await t — для ValueTask, завязанного
         // на IValueTaskSource, это даёт «The result of the operation was already consumed».
         // Значение считаем прямо из await.
-        var n = await inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+        var n = await _inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
         BytesRead += n;
         return n;
     }
 
     public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
     {
-        var t = inner.WriteAsync(buffer, cancellationToken);
+        var t = _inner.WriteAsync(buffer, cancellationToken);
         BytesWritten += buffer.Length;
         return t;
     }
@@ -118,25 +141,25 @@ internal sealed class CountingStream(Stream inner) : Stream
 
     public override int Read(byte[] buffer, int offset, int count)
     {
-        var n = inner.Read(buffer, offset, count);
+        var n = _inner.Read(buffer, offset, count);
         BytesRead += n;
         return n;
     }
 
     public override void Write(byte[] buffer, int offset, int count)
     {
-        inner.Write(buffer, offset, count);
+        _inner.Write(buffer, offset, count);
         BytesWritten += count;
     }
 
-    public override void Flush() => inner.Flush();
-    public override Task FlushAsync(CancellationToken cancellationToken) => inner.FlushAsync(cancellationToken);
+    public override void Flush() => _inner.Flush();
+    public override Task FlushAsync(CancellationToken cancellationToken) => _inner.FlushAsync(cancellationToken);
     public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
     public override void SetLength(long value) => throw new NotSupportedException();
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) inner.Dispose();
+        if (disposing) _inner.Dispose();
         base.Dispose(disposing);
     }
 }

@@ -43,6 +43,23 @@ using (var http = new TcpClient())
     Check("PAC отдаёт application/x-ns-proxy-autoconfig", text.Contains("application/x-ns-proxy-autoconfig"));
 }
 
+// ---------- 1a. PAC обновляет адрес без перезапуска сервера ----------
+server.UpdateAdvertisedHost(IPAddress.Parse("10.0.0.5"));
+using (var http = new TcpClient())
+{
+    await http.ConnectAsync(IPAddress.Loopback, 19080);
+    var stream = http.GetStream();
+    var req = Encoding.ASCII.GetBytes("GET /proxy.pac HTTP/1.1\r\nHost: wpad\r\nConnection: close\r\n\r\n");
+    await stream.WriteAsync(req);
+    await stream.FlushAsync();
+
+    var buffer = new byte[8192];
+    var read = await stream.ReadAsync(buffer);
+    var text = Encoding.UTF8.GetString(buffer, 0, read);
+    Check("PAC обновляет адрес без перезапуска", text.Contains("PROXY 10.0.0.5:19080"), text.Split('\r')[0]);
+}
+server.UpdateAdvertisedHost(IPAddress.Parse("192.168.43.1"));
+
 // ---------- 2. Авторизация: без пароля → 407 ----------
 using (var http = new TcpClient())
 {
