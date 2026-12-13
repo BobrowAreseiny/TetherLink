@@ -31,7 +31,6 @@
 		<!-- Debug-APK делаем самодостаточным: иначе managed-сборки едут через Fast Deploy
 		     и adb install показывает старый код из /data/data/.../.__override__ -->
 		<EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
-		<AndroidFastDeploymentType>None</AndroidFastDeploymentType>
 
 		<!-- App Identifier -->
 		<ApplicationId>com.example.proxybridge</ApplicationId>

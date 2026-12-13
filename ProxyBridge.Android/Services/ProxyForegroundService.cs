@@ -55,6 +55,12 @@ public sealed class ProxyForegroundService : Service
         get { lock (_logSync) return _lastError; }
     }
 
+    /// <summary>Сбросить прошлую ошибку перед новой попыткой запуска.</summary>
+    public static void ClearLastError()
+    {
+        lock (_logSync) _lastError = string.Empty;
+    }
+
     /// <summary>Счётчики трафика.</summary>
     public static TrafficStats.StatsSnapshot Stats => _stats?.Snapshot() ?? default;
 
@@ -64,7 +70,7 @@ public sealed class ProxyForegroundService : Service
         get { lock (_logSync) return string.Join("\n", _log.TakeLast(10)); }
     }
 
-    /// <summary>Остановить сервис снаружи (например, из Activity.OnDestroy).</summary>
+    /// <summary>Остановить сервис снаружи (например, из теста или другого компонента приложения).</summary>
     public static void RequestStop(Context context)
     {
         try
@@ -132,28 +138,21 @@ public sealed class ProxyForegroundService : Service
         if (hotspotIp is null)
         {
             SetError("Точка доступа не найдена — включите её и нажмите кольцо снова");
-            // Не убиваем сервис: телефон мог на секунду выключить точку доступа или
-            // переподключиться. Сервис останется в фоне, и как только адрес появится,
-            // пользователь сможет нажать кольцо повторно без переустановки.
+            // Не оставляем foreground-уведомление висеть: иначе шторка утверждает,
+            // что прокси работает, хотя сервер не запущен и порт не слушается.
+            // Пользователь включит точку доступа и нажмёт кольцо ещё раз.
+            StopSelf();
             return;
         }
 
         if (!HotspotIpResolver.InHotspotSubnet(hotspotIp))
             Log($"Интерфейс точки доступа не найден — публикуем адрес {hotspotIp}");
 
-        // ЖЁСТКАЯ ЗАЩИТА: если стелс-маскировка трафика недоступна,
-        // сервер даже не стартует — иначе оператор увидит «голый» трафик.
-        try
-        {
-            CarrierStealthFilter.EnsureStealthOrThrow();
-        }
-        catch (Exception ex)
-        {
-            SetError($"Защита трафика недоступна: {ex.Message}");
-            Log($"Отказ запуска сервера: {ex.Message}");
-            StopSelf();
-            return;
-        }
+        // Проверяем стелс-маскировку (TTL сокетов, фильтр телеметрии). Если она
+        // недоступна, прокси всё равно запускаем: лучше работать без маскировки,
+        // чем не работать вовсе. Предупреждение останется в журнале.
+        if (!CarrierStealthFilter.VerifyStealthEnvironment())
+            Log("Предупреждение: стелс-маскировка недоступна — TTL сокетов может не меняться");
 
         var stats = new TrafficStats();
         var options = new ProxyServerOptions
@@ -174,6 +173,9 @@ public sealed class ProxyForegroundService : Service
 
             Log($"Сервер запущен: 0.0.0.0:{server.Port}");
             Log($"Ноутбук подключается к {AdvertisedHost}:{server.Port}");
+
+            // Порт и адрес в уведомлении должны совпадать с реально запущенным сервером.
+            UpdateNotification(server.Port);
         }
         catch (Exception ex)
         {
@@ -220,14 +222,73 @@ public sealed class ProxyForegroundService : Service
         stopIntent.SetAction(ActionStop);
         var stopPending = PendingIntent.GetService(this, 1, stopIntent, PendingIntentFlags.Immutable)!;
 
+        // Тап по самому уведомлению (а не по кнопке «Стоп») открывает приложение
+        // или поднимает уже запущенное из фона. Без content intent шторка
+        // проглатывает нажатие, и вернуться в приложение можно только с рабочего стола.
+        var openIntent = new Intent(this, typeof(MainActivity));
+        openIntent.SetAction(Intent.ActionMain);
+        openIntent.AddCategory(Intent.CategoryLauncher);
+        openIntent.SetFlags(ActivityFlags.NewTask | ActivityFlags.SingleTop);
+        var openPending = PendingIntent.GetActivity(this, 0, openIntent,
+            PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable)!;
+
         var builder = new NotificationCompat.Builder(this, ChannelId)!;
         builder.SetContentTitle("TetherLink");
-        builder.SetContentText($"Прокси в точке доступа, порт {port}");
+        var host = _advertisedHost ?? "0.0.0.0";
+        builder.SetContentText($"Прокси: {host}:{port}");
         builder.SetSmallIcon(global::Android.Resource.Drawable.IcDialogInfo);
+        builder.SetContentIntent(openPending);
         builder.SetOngoing(true);
+        builder.SetAutoCancel(false);
+        builder.SetOnlyAlertOnce(true);
         builder.SetPriority(NotificationCompat.PriorityLow);
         builder.AddAction(0, "Стоп", stopPending);
         return builder.Build()!;
+    }
+
+    /// <summary>Обновляет текст уведомления: порт и адрес точки доступа могли измениться.</summary>
+    private void UpdateNotification(int port)
+    {
+        try
+        {
+            var manager = (NotificationManager?)GetSystemService(NotificationService);
+            manager?.Notify(NotificationId, BuildNotification(port));
+        }
+        catch (Exception ex)
+        {
+            // На Android 13+ без разрешения Notify может быть запрещён — сервис
+            // уже в foreground, поэтому просто пишем в журнал.
+            Log($"Не удалось обновить уведомление: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Точка доступа могла перезапуститься и получить новый адрес (Samsung меняет
+    /// подсеть). Сам сервер слушает 0.0.0.0, поэтому перезапускать его не нужно —
+    /// достаточно обновить адрес для ноутбука и PAC.
+    /// </summary>
+    private void RefreshAdvertisedHost()
+    {
+        var server = _server;
+        if (server is null) return;
+
+        try
+        {
+            var current = HotspotIpResolver.ResolveAdvertisedAddress(this);
+            if (current is null) return;
+
+            var text = current.ToString();
+            if (string.Equals(_advertisedHost, text, StringComparison.Ordinal)) return;
+
+            _advertisedHost = text;
+            server.UpdateAdvertisedHost(current);
+            Log($"Адрес точки доступа обновился: {text}:{server.Port}");
+            UpdateNotification(server.Port);
+        }
+        catch (Exception ex)
+        {
+            Log($"Не удалось проверить адрес точки доступа: {ex.Message}");
+        }
     }
 
     private void AcquireWakeLock()
@@ -275,6 +336,9 @@ public sealed class ProxyForegroundService : Service
 
         try
         {
+            // Раз в 15 секунд проверяем, не сменился ли адрес точки доступа.
+            RefreshAdvertisedHost();
+
             var snap = _stats?.Snapshot() ?? default;
 
             if (snap.ActiveConnections > 0)

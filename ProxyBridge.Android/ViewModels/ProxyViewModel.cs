@@ -189,6 +189,10 @@ public partial class ProxyViewModel : ObservableObject
 
         await EnsureNotificationPermissionAsync();
 
+        // Ошибка от прошлой попытки не должна обрывать ожидание новой:
+        // сервис ещё не успел её очистить, а мы уже читаем LastError.
+        ProxyForegroundService.ClearLastError();
+
         var intent = new Intent(context, typeof(ProxyForegroundService));
         intent.SetAction(ProxyForegroundService.ActionStart);
         intent.PutExtra(ProxyForegroundService.ExtraPort, port);
@@ -198,13 +202,23 @@ public partial class ProxyViewModel : ObservableObject
         else
             context.StartService(intent);
 
-        await Task.Delay(900);
+        // Сервис поднимается асинхронно: ждём, пока сервер реально начнёт слушать
+        // порт (или сервис сообщит ошибку и остановится). Фиксированные 900 мс
+        // на медленных телефонах давали ложное «порт занят».
+        for (var i = 0; i < 40 && !ProxyForegroundService.IsRunning; i++)
+        {
+            await Task.Delay(100);
+
+            if (!string.IsNullOrEmpty(ProxyForegroundService.LastError))
+                break;
+        }
+
         Refresh();
 
         if (!IsRunning)
         {
             var reason = string.IsNullOrEmpty(ProxyForegroundService.LastError)
-                ? $"Порт {port} занят — попробуйте другой"
+                ? $"Прокси не запустился — проверьте порт {port} и точку доступа"
                 : ProxyForegroundService.LastError;
 
             Remember(false, reason);
