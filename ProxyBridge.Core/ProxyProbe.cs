@@ -16,14 +16,14 @@ public static class ProxyProbe
     public static async Task<(bool Ok, string Message)> CheckAsync(string? host, int port, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(host))
-            return (false, "Не указан адрес телефона.");
+            return (false, "Не указан IP-адрес телефона.");
 
         var trimmed = host.Trim();
         if (!IPAddress.TryParse(trimmed, out var ip))
-            return (false, $"Адрес «{trimmed}» должен быть числом, например 192.168.43.1.");
+            return (false, $"Некорректный IP-адрес: «{trimmed}». Пример: 192.168.43.1.");
 
         if (ip.Equals(IPAddress.Any))
-            return (false, "Адрес 0.0.0.0 не подходит — укажите IP телефона в точке доступа.");
+            return (false, "Адрес 0.0.0.0 недопустим. Укажите IP-адрес телефона в точке доступа.");
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(3));
@@ -41,17 +41,17 @@ public static class ProxyProbe
             var buffer = new byte[2];
             await stream.ReadExactlyAsync(buffer, timeout.Token).ConfigureAwait(false);
             if (buffer[0] == 0x05)
-                return (true, $"Прокси на {ip}:{port} отвечает (SOCKS5)");
+                return (true, $"Прокси-сервер доступен: {ip}:{port} (SOCKS5).");
 
-            return (false, $"По адресу {ip}:{port} отвечает не прокси — проверьте порт.");
+            return (false, $"По адресу {ip}:{port} отвечает не прокси-сервер. Проверьте порт.");
         }
         catch (EndOfStreamException)
         {
-            return (false, $"По адресу {ip}:{port} отвечает не прокси — проверьте порт.");
+            return (false, $"По адресу {ip}:{port} отвечает не прокси-сервер. Проверьте порт.");
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return (false, $"Нет ответа от {ip}:{port} — телефон не в этой сети или прокси на нём не запущен.");
+            return (false, $"Нет ответа от {ip}:{port}. Телефон находится в другой сети или прокси-сервер не запущен.");
         }
         catch (SocketException ex)
         {
@@ -59,7 +59,7 @@ public static class ProxyProbe
         }
         catch (Exception ex)
         {
-            return (false, $"Не удалось проверить {ip}:{port}: {ex.Message}");
+            return (false, $"Ошибка проверки {ip}:{port}: {ex.Message}");
         }
     }
 
@@ -72,14 +72,14 @@ public static class ProxyProbe
         string? host, int port, CancellationToken ct = default, IPAddress? target = null, int targetPort = 443)
     {
         if (string.IsNullOrWhiteSpace(host))
-            return (false, "Не указан адрес телефона.");
+            return (false, "Не указан IP-адрес телефона.");
 
         var trimmed = host.Trim();
         if (!IPAddress.TryParse(trimmed, out var ip))
-            return (false, $"Адрес «{trimmed}» должен быть числом, например 192.168.43.1.");
+            return (false, $"Некорректный IP-адрес: «{trimmed}». Пример: 192.168.43.1.");
 
         if (ip.Equals(IPAddress.Any))
-            return (false, "Адрес 0.0.0.0 не подходит — укажите IP телефона в точке доступа.");
+            return (false, "Адрес 0.0.0.0 недопустим. Укажите IP-адрес телефона в точке доступа.");
 
         // Цель проверки — заведомо живой внешний адрес, без DNS:
         // если и он не открывается, канал не работает.
@@ -101,15 +101,15 @@ public static class ProxyProbe
             var reply = new byte[2];
             await stream.ReadExactlyAsync(reply, timeout.Token).ConfigureAwait(false);
             if (reply[0] != 0x05)
-                return (false, $"По адресу {ip}:{port} отвечает не прокси — проверьте порт.");
+                return (false, $"По адресу {ip}:{port} отвечает не прокси-сервер. Проверьте порт.");
 
             if (reply[1] != 0x00)
-                return (false, $"Прокси на {ip} требует авторизацию — она в приложении не настроена.");
+                return (false, $"Прокси-сервер {ip} требует авторизацию. В приложении она не настроена.");
 
             // 2. Запрос на соединение с внешним узлом (только IPv4-цель, без имени)
             var address = probeHost.GetAddressBytes();
             if (address.Length != 4)
-                return (false, "Внутренняя ошибка проверки: цель должна быть IPv4.");
+                return (false, "Внутренняя ошибка проверки: целевой адрес должен быть IPv4.");
 
             var request = new byte[10];
             request[0] = 0x05;                        // версия
@@ -126,30 +126,30 @@ public static class ProxyProbe
             var answer = new byte[4];
             await stream.ReadExactlyAsync(answer, timeout.Token).ConfigureAwait(false);
             if (answer[0] != 0x05)
-                return (false, $"Прокси {ip}:{port} не ответил на запрос соединения.");
+                return (false, $"Прокси-сервер {ip}:{port} не ответил на запрос соединения.");
 
             if (answer[1] == 0x00)
-                return (true, $"Канал работает: {ip}:{port} → интернет");
+                return (true, $"Соединение установлено: {ip}:{port}, доступ в интернет есть.");
 
             return (false, answer[1] switch
             {
-                0x02 => "Прокси телефона запрещает такие соединения.",
-                0x03 => "Сеть недоступна: у телефона нет интернета.",
-                0x04 => "Хост недоступен: у телефона нет интернета.",
-                0x05 => "Соединение отклонено — у телефона нет выхода в сеть.",
-                0x06 => "Истекло время ожидания — у телефона нет выхода в сеть.",
-                0x07 => "Прокси телефона не поддерживает этот тип запроса.",
-                0x08 => "Прокси телефона не понимает адрес назначения.",
-                _ => $"Прокси телефона вернул ошибку 0x{answer[1]:X2}.",
+                0x02 => "Прокси-сервер отклонил соединение.",
+                0x03 => "Сеть недоступна: на телефоне нет доступа в интернет.",
+                0x04 => "Узел недоступен: на телефоне нет доступа в интернет.",
+                0x05 => "Соединение отклонено: у телефона нет выхода в интернет.",
+                0x06 => "Истекло время ожидания: у телефона нет выхода в интернет.",
+                0x07 => "Прокси-сервер не поддерживает этот тип запроса.",
+                0x08 => "Прокси-сервер не поддерживает адрес назначения.",
+                _ => $"Прокси-сервер вернул ошибку 0x{answer[1]:X2}.",
             });
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return (false, $"Нет ответа от {ip}:{port} — телефон не в этой сети или прокси на нём не запущен.");
+            return (false, $"Нет ответа от {ip}:{port}. Телефон находится в другой сети или прокси-сервер не запущен.");
         }
         catch (EndOfStreamException)
         {
-            return (false, $"Прокси {ip}:{port} закрыл соединение — проверьте, что на телефоне запущен прокси.");
+            return (false, $"Прокси-сервер {ip}:{port} закрыл соединение. Убедитесь, что на телефоне запущен прокси-сервер.");
         }
         catch (SocketException ex)
         {
@@ -157,7 +157,7 @@ public static class ProxyProbe
         }
         catch (Exception ex)
         {
-            return (false, $"Не удалось проверить {ip}:{port}: {ex.Message}");
+            return (false, $"Ошибка проверки {ip}:{port}: {ex.Message}");
         }
     }
 
@@ -169,13 +169,13 @@ public static class ProxyProbe
         return ex.SocketErrorCode switch
         {
             SocketError.HostNotFound =>
-                $"Хост {where} не найден — проверьте IP-адрес телефона (в точке доступа он обычно 192.168.43.1).",
+                $"Узел {where} не найден. Проверьте IP-адрес телефона (в точке доступа обычно используется 192.168.43.1).",
             SocketError.TryAgain =>
-                $"Хост {where} не отвечает — телефон не в этой сети.",
+                $"Узел {where} не отвечает: телефон находится в другой сети.",
             SocketError.ConnectionRefused =>
-                $"Соединение к {where} отклонено — прокси на телефоне не запущен или указан неверный порт.",
+                $"Соединение с {where} отклонено: прокси-сервер на телефоне не запущен или указан неверный порт.",
             SocketError.NetworkUnreachable =>
-                $"Сеть до {where} недоступна — вы не подключены к точке доступа телефона.",
+                $"Сеть {where} недоступна: ноутбук не подключён к точке доступа телефона.",
             SocketError.TimedOut =>
                 $"Превышен таймаут при обращении к {where}.",
             _ =>

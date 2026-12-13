@@ -219,7 +219,7 @@ var (probeZero, probeZeroMsg) = await ProxyProbe.CheckAsync("0.0.0.0", 9000);
 Check("ProxyProbe: 0.0.0.0 отклонён", !probeZero && probeZeroMsg.Contains("0.0.0.0"), probeZeroMsg);
 
 var (probeName, probeNameMsg) = await ProxyProbe.CheckAsync("телефон.local", 9000);
-Check("ProxyProbe: имя вместо IP отклонено", !probeName && probeNameMsg.Contains("числом"), probeNameMsg);
+Check("ProxyProbe: имя вместо IP отклонено", !probeName && probeNameMsg.Contains("IP-адрес"), probeNameMsg);
 
 openServer.Stop();
 await openServer.DisposeAsync();
