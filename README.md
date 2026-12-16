@@ -9,7 +9,7 @@
 | Платформа | Файл |
 |-----------|------|
 | Android 8.0+ | [TetherLink-Android.apk](https://github.com/BobrowAreseiny/TetherLink/releases/latest/download/TetherLink-Android.apk) |
-| Windows 10/11 x64 | [TetherLink-Windows-x64.zip](https://github.com/BobrowAreseiny/TetherLink/releases/latest/download/TetherLink-Windows-x64.zip) |
+| Windows 10/11 x64 | [TetherLink-Setup.exe](https://github.com/BobrowAreseiny/TetherLink/releases/latest/download/TetherLink-Setup.exe) · [ZIP без установки](https://github.com/BobrowAreseiny/TetherLink/releases/latest/download/TetherLink-Windows-x64.zip) |
 
 Все выпуски и контрольные суммы: [Releases](https://github.com/BobrowAreseiny/TetherLink/releases).
 
@@ -45,9 +45,14 @@
 
 ### Windows
 
-1. Скачайте [TetherLink-Windows-x64.zip](https://github.com/BobrowAreseiny/TetherLink/releases/latest/download/TetherLink-Windows-x64.zip).
-2. Распакуйте архив целиком в любую папку.
-3. Запустите `TetherLink\ProxyBridge.Windows.exe`. Установка не требуется.
+1. Скачайте [TetherLink-Setup.exe](https://github.com/BobrowAreseiny/TetherLink/releases/latest/download/TetherLink-Setup.exe).
+2. Запустите установщик. На шаге выбора папки можно оставить путь по умолчанию (`%LOCALAPPDATA%\Programs\ProxyBridge`) или выбрать другую папку.
+3. Установщик создаст ярлыки на рабочем столе и в меню «Пуск», а также деинсталлятор.
+4. Запустите TetherLink.
+
+> Установщик не подписан сертификатом, поэтому SmartScreen может показать предупреждение — выберите «Подробнее» → «Выполнить в любом случае».
+
+Портативный вариант: скачайте [TetherLink-Windows-x64.zip](https://github.com/BobrowAreseiny/TetherLink/releases/latest/download/TetherLink-Windows-x64.zip), распакуйте архив целиком и запустите `TetherLink\ProxyBridge.Windows.exe`.
 
 Требования: Windows 10 19041+ (x64).
 
@@ -109,6 +114,7 @@ curl https://ifconfig.me
 - .NET SDK 10.0+
 - Android SDK 36, JDK 21 (для Android-сборки)
 - Windows SDK 10.0.19041+ (для Windows-сборки)
+- Inno Setup 6 (для установщика Windows)
 
 ### Команды
 
@@ -143,6 +149,7 @@ ProxyBridge/
 └── artifacts/                 # Локальная сборка, в git не входит
     └── release/
         ├── TetherLink-Android.apk
+        ├── TetherLink-Setup.exe
         ├── TetherLink-Windows-x64.zip
         └── SHA256SUMS.txt
 ```
